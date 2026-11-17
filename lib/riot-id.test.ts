@@ -24,6 +24,13 @@ describe("parseRiotId", () => {
     expect(parseRiotId("  Name # TAG ")).toEqual({ ok: true, value: "Name#TAG" });
   });
 
+  it("drops the invisible marks a Riot ID copied from the client carries", () => {
+    expect(parseRiotId("⁦⁦Ceasefire⁩#⁦EUW⁩")).toEqual({
+      ok: true,
+      value: "Ceasefire#EUW",
+    });
+  });
+
   it("rejects an id without a tag", () => {
     expect(parseRiotId("JustAName")).toMatchObject({ ok: false });
     expect(parseRiotId("Name#")).toMatchObject({ ok: false });

@@ -17,9 +17,13 @@ export type RiotIdResult =
 /**
  * Null means "not set" — an empty field clears it rather than failing.
  * Returns the id normalised, with surrounding whitespace removed.
+ *
+ * Invisible format characters are dropped too. A Riot ID copied out of the
+ * League client comes wrapped in bidi isolates (U+2066, U+2069), which look
+ * like nothing and stop it ever matching the one the client sends on ingest.
  */
 export function parseRiotId(input: unknown): RiotIdResult {
-  const text = String(input ?? "").trim();
+  const text = String(input ?? "").replace(/\p{Cf}/gu, "").trim();
   if (text.length === 0) return { ok: true, value: null };
 
   const parts = text.split("#");
