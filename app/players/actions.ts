@@ -1,11 +1,12 @@
 "use server";
 
-import { count, eq } from "drizzle-orm";
+import { and, count, eq, isNull, notExists, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { revalidatePath } from "next/cache";
 
 import { db, matchPlayers, players } from "@/db";
 import { isSignedIn, requireSignedIn } from "@/lib/auth";
-import { parsePuuid, parseRiotId } from "@/lib/riot-id";
+import { parsePuuid, parseRiotId, riotIdKey } from "@/lib/riot-id";
 import { COMFORTS, MAX_POWER, MIN_POWER, ROLES, type Comfort } from "@/lib/types";
 
 export type PlayerFormState = { ok: true; at: number } | { error: string } | null;
@@ -84,6 +85,42 @@ function parsePlayerForm(
   };
 }
 
+/**
+ * Ingest links a participant only when the game first arrives, so games
+ * played before someone's Riot ID was on file stay unlinked. Saving the ID is
+ * what can change that, so saving is when those games are claimed — matched
+ * the way ingest matches, PUUID or Riot ID, skipping any game the player is
+ * already linked in.
+ */
+async function linkPastGames(id: number, values: ParsedPlayer): Promise<void> {
+  const key = riotIdKey(values.riotId);
+  const byIdentity = or(
+    values.puuid === null ? undefined : eq(matchPlayers.puuid, values.puuid),
+    key === null ? undefined : sql`lower(trim(${matchPlayers.riotId})) = ${key}`,
+  );
+  if (byIdentity === undefined) return;
+
+  const alreadyIn = alias(matchPlayers, "already_in");
+
+  await db
+    .update(matchPlayers)
+    .set({ playerId: id, powerAtTime: values.power })
+    .where(
+      and(
+        isNull(matchPlayers.playerId),
+        byIdentity,
+        notExists(
+          db
+            .select({ id: alreadyIn.id })
+            .from(alreadyIn)
+            .where(
+              and(eq(alreadyIn.matchId, matchPlayers.matchId), eq(alreadyIn.playerId, id)),
+            ),
+        ),
+      ),
+    );
+}
+
 export async function createPlayer(
   _previous: PlayerFormState,
   formData: FormData,
@@ -93,8 +130,12 @@ export async function createPlayer(
   const parsed = parsePlayerForm(formData);
   if ("error" in parsed) return parsed;
 
+  let id: number;
   try {
-    await db.insert(players).values(parsed.values);
+    [{ id }] = await db
+      .insert(players)
+      .values(parsed.values)
+      .returning({ id: players.id });
   } catch (error) {
     if (isUniqueViolation(error)) {
       return { error: `There is already a player called ${parsed.values.name}.` };
@@ -102,8 +143,12 @@ export async function createPlayer(
     throw error;
   }
 
+  await linkPastGames(id, parsed.values);
+
   revalidatePath("/players");
   revalidatePath("/new-game");
+  revalidatePath("/history");
+  revalidatePath("/stats");
   return { ok: true, at: Date.now() };
 }
 
@@ -126,8 +171,12 @@ export async function updatePlayer(
     throw error;
   }
 
+  await linkPastGames(id, parsed.values);
+
   revalidatePath("/players");
   revalidatePath("/new-game");
+  revalidatePath("/history");
+  revalidatePath("/stats");
   return { ok: true, at: Date.now() };
 }
 

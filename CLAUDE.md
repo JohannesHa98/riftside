@@ -154,6 +154,9 @@ gold and damage.
 the roster is still stored, with their Riot identity, and shown as unlinked.
 That is why the table has a surrogate `id` and a partial unique index rather
 than a composite primary key. `power_at_time` is nullable for the same reason.
+Saving a player on the Players page links any of these rows that match their
+PUUID or Riot ID (`linkPastGames` in `app/players/actions.ts`), taking today's
+power as the snapshot, since ingest only links a game when it first arrives.
 
 **Roles come from `role_quest_item`**, the reward the game hands out by lane:
 1221 and 1220 top, 1209 jungle, 1206 mid, 1208 support. That is the game

@@ -46,4 +46,5 @@ same instant cannot produce two rows.
 
 Participants are matched to players by PUUID, falling back to Riot ID. Fill in
 each player's Riot ID on the website's Players page first, or every game will
-arrive with ten unlinked participants.
+arrive with ten unlinked participants. Adding one later is fine too: saving a
+player links the games they already appear in.
