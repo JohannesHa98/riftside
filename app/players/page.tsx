@@ -46,7 +46,7 @@ async function Roster() {
     <>
       {canEdit ? (
         <details className="mb-6 rounded-lg border border-line bg-panel">
-          <summary className="list-none px-4 py-3 text-sm font-semibold select-none">
+          <summary className="list-none rounded-lg px-4 py-3 text-sm font-semibold select-none">
             + Add player
           </summary>
           <div className="border-t border-line p-4">
@@ -125,7 +125,8 @@ function PlayerRow({ player, canEdit }: { player: Player; canEdit: boolean }) {
 
   return (
     <details className={`group ${shell}`}>
-      <summary className={`${row} list-none select-none`}>
+      {/* Rounded like its card, so a focus outline follows the corners. */}
+      <summary className={`${row} list-none rounded-lg select-none`}>
         {summary}
         <span className="text-xs text-ink-dim group-open:hidden">Edit</span>
       </summary>
