@@ -200,7 +200,7 @@ function Lineup({
       </ul>
 
       {bans.length > 0 ? (
-        <div className="mt-1.5 flex items-center gap-2 border-t border-line/60 py-2">
+        <div className="flex items-center gap-2 border-t border-line/60 py-2">
           <span className="mr-1 text-xs leading-none text-ink-dim">Bans</span>
           {bans.map((championId, index) => (
             <BannedChampion
