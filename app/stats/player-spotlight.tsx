@@ -249,7 +249,6 @@ export function PlayerSpotlight({
         <ViewPicker
           value={roleView}
           onChange={(picked) => setChosen({ playerId: player.playerId, view: picked })}
-          isDefault={chosenView === null}
         />
 
         {missing.length > 0 ? (
@@ -428,11 +427,9 @@ export function PlayerSpotlight({
 function ViewPicker({
   value,
   onChange,
-  isDefault,
 }: {
   value: RoleView;
   onChange: (view: RoleView) => void;
-  isDefault: boolean;
 }) {
   return (
     <div
@@ -467,7 +464,6 @@ function ViewPicker({
         <span className="font-medium text-ink">
           {ROLE_VIEW_NOTES[value] ?? ROLE_VIEW_LABELS[value]}
         </span>
-        {isDefault ? ", where most of their games are" : ""}
       </span>
     </div>
   );
