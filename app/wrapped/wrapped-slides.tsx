@@ -249,7 +249,11 @@ function Backdrop({ slide }: { slide: Slide }) {
           fill
           unoptimized
           priority
-          className="object-cover transition duration-1000 starting:scale-105 starting:opacity-0"
+          // will-change keeps the art on its own layer after the zoom-in, as
+          // it was during it. Without it the browser hands the finished image
+          // back to the page and redraws it snapped to whole pixels, and the
+          // art visibly jumps a millimetre or two when the animation ends.
+          className="object-cover transition-[scale,opacity] duration-1000 will-change-[scale,opacity] starting:scale-105 starting:opacity-0"
         />
         {/*
           Art is light or dark at random, so the text over it is always
