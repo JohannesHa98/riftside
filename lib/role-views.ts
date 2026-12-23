@@ -16,7 +16,7 @@ export const ROLE_VIEWS = ["laning", "support", "top", "jungle", "mid", "bot", "
 export type RoleView = (typeof ROLE_VIEWS)[number];
 
 export const ROLE_VIEW_LABELS: Record<RoleView, string> = {
-  laning: "Off support",
+  laning: "No support",
   support: ROLE_LABELS.support,
   top: ROLE_LABELS.top,
   jungle: ROLE_LABELS.jungle,

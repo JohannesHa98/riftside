@@ -170,11 +170,13 @@ of a laner's CS by design, so including those games would say nothing about
 farming and would punish whoever filled. This applies to the Best farmer card
 and to the spotlight's farming axis.
 
-**The spotlight and head to head are read one role view at a time** — Off
-support, Support, each single role, or All games (`lib/role-views.ts`). Every
+**The spotlight and head to head are read one role view at a time** — No
+support, Support, each single role, or All games (`lib/role-views.ts`), picked
+with icons drawn in `components/role-view-icon.tsx`. Every
 figure in a view, win rate and champions included, is taken over that view's
 games only, and scaled against the same games from everyone else. A player
-opens on Support if most of their games are there, otherwise Off support. The
+opens on Support if it is their most-played role, otherwise No support, and a
+view picked for one player does not carry over to the next. The
 Support view draws **vision instead of farming**, as does All games for
 someone with more support games than others — `vision_score` is stored per
 participant for exactly that. A head to head counts a game only when both

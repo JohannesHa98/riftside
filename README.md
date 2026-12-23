@@ -31,7 +31,7 @@ flattering themselves with a 100% from one win.
 **One player against everyone else.** The gold shape is the player, the dashed
 one is the group's average, and each axis carries the figure and where it
 places among everyone measured the same way. It is read one role at a time —
-Off support, Support, any single role, or all games — so a support's games are
+No support, Support, any single role, or all games — so a support's games are
 never averaged in with their laning, and the Support view draws Vision in
 place of Farming, because CS says nothing about how a support played.
 

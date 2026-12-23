@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 
 import { PlayerName } from "@/components/player-name";
+import { RoleViewIcon } from "@/components/role-view-icon";
 import { SearchInput } from "@/components/search-input";
 import {
   countsFor,
@@ -255,7 +256,7 @@ export function PlayerSpotlight({
             {missing.map((entry) => entry.name).join(" and ")}{" "}
             {missing.length === 1 ? "has" : "have"} no{" "}
             {roleView === "laning"
-              ? "games off support"
+              ? "games outside support"
               : `${ROLE_VIEW_LABELS[roleView].toLocaleLowerCase()} games`}{" "}
             yet.
           </p>
@@ -447,20 +448,28 @@ function ViewPicker({
             type="button"
             role="radio"
             aria-checked={active}
+            aria-label={ROLE_VIEW_LABELS[view]}
+            title={ROLE_VIEW_LABELS[view]}
             onClick={() => onChange(view)}
-            className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
+            className={`grid h-8 place-items-center rounded-md border transition-colors ${
               active
                 ? "border-gold/60 bg-gold/10 text-gold"
                 : "border-line text-ink-dim hover:border-ink-dim/50 hover:text-ink"
-            } ${view === "all" ? "sm:ml-2" : ""}`}
+            } ${view === "all" ? "ml-2 px-2.5 text-xs font-medium" : "w-8"}`}
           >
-            {ROLE_VIEW_LABELS[view]}
+            {/*
+              All games is a word, not a glyph: at this size a whole lit map
+              and the mid lane's diagonal look like the same picture.
+            */}
+            {view === "all" ? "All" : <RoleViewIcon view={view} />}
           </button>
         );
       })}
-      {isDefault ? (
-        <span className="ml-1 text-xs text-ink-dim">where most of their games are</span>
-      ) : null}
+      {/* The buttons are icons, so the one in use is named in words. */}
+      <span className="ml-2 text-xs text-ink-dim">
+        <span className="font-medium text-ink">{ROLE_VIEW_LABELS[value]}</span>
+        {isDefault ? ", where most of their games are" : ""}
+      </span>
     </div>
   );
 }
