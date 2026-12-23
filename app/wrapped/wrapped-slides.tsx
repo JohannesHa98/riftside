@@ -777,19 +777,8 @@ function RegularSlide({
   award: RegularAward;
   champ: (id: number | null) => string;
 }) {
-  const { title, line, aside: own } = awardWords(a, champ);
-
-  const aside =
-    own ??
-    (a.award === "underdog"
-      ? "The lowest of anyone, and still turning up every week. Respect."
-      : a.award === "respawner"
-        ? "The most of anyone. The grey screen knows them well."
-        : a.personal
-          ? "Their best game of the year."
-          : a.rank === 1
-            ? "The best of anyone this year."
-            : `The ${ordinal(a.rank)} best of anyone this year.`);
+  const { title, line } = awardWords(a, champ);
+  const aside = awardAside(a, champ);
 
   // These already name their champion, or are about one game on it.
   const namesItsChampion =
@@ -834,86 +823,114 @@ function awardWords(
 
   const words: Record<RegularAward["award"], { title: string; line: string; aside?: string }> = {
     bestRoleGame: {
-      title: `Best ${roleName(a.role)} game of the year`,
+      title: `${roleName(a.role)} of the Year`,
       line: g === null ? "" : `${g.kills}/${g.deaths}/${g.assists} on ${champ(g.championId)}.`,
       aside: `Nobody played ${roleName(a.role)} better in a single game, all year.`,
     },
-    kills: { title: "The killer", line: `${v.toFixed(1)} kills a game.` },
+    kills: { title: "The Killer", line: `${v.toFixed(1)} kills a game.` },
     surrenders: {
-      title: "Early nights",
+      title: "The Speedrunner",
       line: `${pct(v)} of their games ended in a surrender.`,
       aside: "More than anyone's. Whichever side typed it.",
     },
     physicalDamage: {
-      title: "The bruiser",
+      title: "The Bruiser",
       line: `${(v / 1000).toFixed(1)}k physical damage to champions a game.`,
     },
     // Physical damage only: a mixed-damage game can do more in total, so this
     // says what it is rather than calling itself the biggest game.
     bigPhysical: {
-      title: "Pure physical",
+      title: "The Heavy Hitter",
       line: `${Math.round(v / 1000)}k physical damage to champions in a single game, on ${champ(a.on)}.`,
       aside: "The most physical damage anyone did in one game this year.",
     },
     bigObjective: {
-      title: "The siege",
+      title: "The Siege Engine",
       line: `${Math.round(v / 1000)}k damage to objectives in a single game, on ${champ(a.on)}.`,
       aside: "Towers, dragons, Baron. The most anyone did in one game.",
     },
     objectives: {
-      title: "The objective hunter",
+      title: "The Objective Hunter",
       line: `${(v / 1000).toFixed(1)}k damage to objectives a game.`,
     },
-    jungleCamps: { title: "The jungle farmer", line: `${Math.round(v)} jungle monsters a game.` },
-    winRate: { title: "The winner", line: `won ${pct(v)} of their games.` },
-    kda: { title: "Untouchable", line: `a ${v.toFixed(1)} KDA across ${a.games} games.` },
-    assists: { title: "The playmaker", line: `${v.toFixed(1)} assists a game.` },
-    damage: { title: "The damage dealer", line: `${Math.round(v)} damage to champions a minute.` },
-    farming: { title: "The farmer", line: `${v.toFixed(1)} CS a minute, support games aside.` },
-    vision: { title: "The lighthouse", line: `${v.toFixed(2)} vision score a minute.` },
-    survival: { title: "Hard to kill", line: `only ${v.toFixed(1)} deaths a game.` },
-    participation: { title: "Always there", line: `in on ${pct(v)} of their team's kills.` },
-    pool: { title: "The flex pick", line: `${v} different champions this year.` },
+    jungleCamps: { title: "The Forager", line: `${Math.round(v)} jungle monsters a game.` },
+    winRate: { title: "The Winner", line: `won ${pct(v)} of their games.` },
+    kda: { title: "The Untouchable", line: `a ${v.toFixed(1)} KDA across ${a.games} games.` },
+    assists: { title: "The Playmaker", line: `${v.toFixed(1)} assists a game.` },
+    damage: { title: "The Damage Dealer", line: `${Math.round(v)} damage to champions a minute.` },
+    farming: { title: "The Farmer", line: `${v.toFixed(1)} CS a minute, support games aside.` },
+    vision: { title: "The Lighthouse", line: `${v.toFixed(2)} vision score a minute.` },
+    survival: { title: "The Survivor", line: `only ${v.toFixed(1)} deaths a game.` },
+    participation: { title: "The Omnipresent", line: `in on ${pct(v)} of their team's kills.` },
+    pool: { title: "The Shapeshifter", line: `${v} different champions this year.` },
     bestGame: {
-      title: a.personal ? "Personal best" : "Game of the year",
-      line: g === null ? "" : `${g.kills}/${g.deaths}/${g.assists} on ${champ(g.championId)}.`,
+      title: a.personal ? "The Dark Horse" : "The Showstopper",
+      line:
+        g === null
+          ? ""
+          : `${a.personal ? "Their best game of the year" : "The best game of the year"}: ${g.kills}/${g.deaths}/${g.assists} on ${champ(g.championId)}.`,
     },
-    wards: { title: "The ward bot", line: `${v.toFixed(1)} wards placed a game.` },
-    tank: { title: "The wall", line: `${Math.round(v / 1000)}k damage taken a game.` },
-    healing: { title: "The fountain", line: `${(v / 1000).toFixed(1)}k healing a game.` },
+    wards: { title: "The Ward Bot", line: `${v.toFixed(1)} wards placed a game.` },
+    tank: { title: "The Wall", line: `${Math.round(v / 1000)}k damage taken a game.` },
+    healing: { title: "The Fountain", line: `${(v / 1000).toFixed(1)}k healing a game.` },
     crowdControl: {
-      title: "The jailer",
+      title: "The Jailer",
       line: `${Math.round(v)} seconds of crowd control on enemies a game.`,
     },
-    turrets: { title: "The demolisher", line: `${v.toFixed(1)} turrets a game.` },
-    streak: { title: "On fire", line: `${v} wins in a row.` },
+    turrets: { title: "The Demolisher", line: `${v.toFixed(1)} turrets a game.` },
+    streak: { title: "The Hot Streak", line: `${v} wins in a row.` },
     championRecord: {
-      title: "Comfort pick",
+      title: "The Specialist",
       line: r === null ? "" : `${r.wins}–${r.decided - r.wins} on ${champ(r.championId)}.`,
     },
     roleRecord: {
-      title: "Role model",
+      title: "The Role Model",
       line:
         r === null || r.role === null
           ? ""
           : `${r.wins}–${r.decided - r.wins} on ${ROLE_LABELS[r.role].toLocaleLowerCase()}, ${pct(r.wins / r.decided)}.`,
     },
-    underdog: { title: "The underdog", line: `a ${pct(v)} win rate.` },
-    respawner: { title: "Professional respawner", line: `${v.toFixed(1)} deaths a game.` },
+    underdog: { title: "The Underdog", line: `a ${pct(v)} win rate.` },
+    respawner: { title: "The Respawner", line: `${v.toFixed(1)} deaths a game.` },
   };
 
   return words[a.award];
 }
 
-/** A player's title, and the line that earned it. */
+/**
+ * Where an award placed, or its own line where it has one. Shared by the
+ * deck's slides and the cards.
+ */
+function awardAside(
+  a: Omit<RegularAward, "art">,
+  champ: (id: number | null) => string,
+): string {
+  const own = awardWords(a, champ).aside;
+  if (own !== undefined) return own;
+  if (a.award === "underdog") return "The lowest of anyone, and still turning up every week. Respect.";
+  if (a.award === "respawner") return "The most of anyone. The grey screen knows them well.";
+  if (a.personal) return "Not the loudest year, but this one counted.";
+  return a.rank === 1
+    ? "The best of anyone this year."
+    : `The ${ordinal(a.rank)} best of anyone this year.`;
+}
+
+/**
+ * A player's title, a name rather than a stat, and the lines that explain
+ * what earned it.
+ */
 function cardWords(
   card: PlayerCard,
   data: Wrapped,
   champ: (id: number | null) => string,
-): { title: string; line: string } {
+): { title: string; line: string; aside?: string } {
   if (card.award !== null) {
     const { title, line } = awardWords(card.award, champ);
-    return { title, line: `${line.charAt(0).toUpperCase()}${line.slice(1)}` };
+    return {
+      title,
+      line: `${line.charAt(0).toUpperCase()}${line.slice(1)}`,
+      aside: awardAside(card.award, champ),
+    };
   }
 
   const m = data.multikills;
@@ -927,48 +944,66 @@ function cardWords(
   switch (card.headline) {
     case "pentas":
       return {
-        title: "Penta machine",
+        title: "The Executioner",
         line:
           m.pentaNames.length === 1
-            ? `${m.pentas === 1 ? "The only penta" : `All ${m.pentas} pentas`} of the year.`
+            ? m.pentas === 1
+              ? "The only pentakill of the year."
+              : `The only pentakills of the year: all ${m.pentas} of them.`
             : "One of the year's pentakills.",
       };
     case "biggestGame":
       return {
-        title: "The biggest game",
-        line: b === null ? "" : `${b.kills}/${b.deaths}/${b.assists} on ${champ(b.championId)}, the most kills in one game.`,
+        title: "The Unstoppable",
+        line:
+          b === null
+            ? ""
+            : `The most kills in one game: ${b.kills}/${b.deaths}/${b.assists} on ${champ(b.championId)}.`,
       };
     case "crit":
       return {
-        title: "Biggest crit",
-        line: c === null ? "" : `${c.damage.toLocaleString("en-GB")} damage in a single critical strike, on ${champ(c.championId)}.`,
+        title: "The Sniper",
+        line:
+          c === null
+            ? ""
+            : `The biggest crit of the year: ${c.damage.toLocaleString("en-GB")} damage on ${champ(c.championId)}.`,
       };
     case "firstBlood":
       return {
-        title: "First blood",
+        title: "The Early Bird",
         line: f === null ? "" : `Drew first blood ${f.count} times, more than anyone.`,
       };
     case "oneTrick":
       return {
-        title: "One-trick of the year",
-        line: o === null ? "" : `${o.games} of ${o.of} games on ${champ(o.championId)}.`,
+        title: "The Loyalist",
+        line:
+          o === null
+            ? ""
+            : `The year's one-trick: ${o.games} of ${o.of} games on ${champ(o.championId)}.`,
       };
     case "feeder":
       return {
-        title: "The feeder award",
-        line: d === null ? "" : `${d.deaths} deaths in a single game, on ${champ(d.championId)}.`,
+        title: "The Martyr",
+        line:
+          d === null
+            ? ""
+            : `The most deaths in one game: ${d.deaths} on ${champ(d.championId)}.`,
+        aside: "Sometimes doing your best is not enough.",
       };
     case "duo": {
       const partner = duo?.names.find((name) => name !== card.name) ?? "";
       return {
-        title: "Dream team",
-        line: duo === null ? "" : `${duo.wins}–${duo.games - duo.wins} on the same side as ${partner}.`,
+        title: "The Wingman",
+        line:
+          duo === null
+            ? ""
+            : `The best duo of the year: ${duo.wins}–${duo.games - duo.wins} with ${partner}.`,
       };
     }
     case "everPresent":
-      return { title: "Ever-present", line: `${card.games} games, more than anyone.` };
+      return { title: "The Lifer", line: `${card.games} games, more than anyone.` };
     default:
-      return { title: "On the Rift", line: `${card.games} games this year.` };
+      return { title: "The Regular", line: `${card.games} games this year.` };
   }
 }
 
@@ -983,7 +1018,7 @@ function TitleCard({
   champions: Record<number, string>;
 }) {
   const name = champ(champions);
-  const { title, line } = cardWords(card, data, name);
+  const { title, line, aside } = cardWords(card, data, name);
   const splashId = card.topChampion?.championId;
   const slide: Slide = { key: `card-${card.name}`, tone: "gold", splash: splashId, body: null };
   const kda = (card.kills + card.assists) / Math.max(card.deaths, 1);
@@ -1012,6 +1047,7 @@ function TitleCard({
           <p className="text-2xl leading-tight font-bold">{title}</p>
         </Rise>
         <Line delay={450}>{line}</Line>
+        {aside !== undefined ? <Aside delay={550}>{aside}</Aside> : null}
 
         <Rise delay={650}>
           <dl className="mt-2 grid grid-cols-3 gap-3 text-sm">
