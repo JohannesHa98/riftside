@@ -668,7 +668,9 @@ function PlayerSearch({
                   setQuery("");
                   onPick(entry);
                 }}
-                className="flex w-full items-baseline gap-2 px-3 py-2 text-left text-sm hover:bg-panel"
+                // Focus looks like the search box above it: a thin gold edge,
+                // drawn inside, since the list clips anything outside its box.
+                className="flex w-full items-baseline gap-2 rounded-md px-3 py-2 text-left text-sm hover:bg-panel focus-visible:bg-panel focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-gold focus-visible:ring-inset"
               >
                 <span className="mr-auto truncate">{entry.name}</span>
                 {entry.riotId === null ? null : (
