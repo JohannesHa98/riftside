@@ -23,6 +23,13 @@ export interface SingleGameRecord {
   matchId: number;
 }
 
+/** Two players and how they have done on the same side. */
+export interface Duo {
+  names: [string, string];
+  wins: number;
+  games: number;
+}
+
 export interface FunStats {
   mostBanned: ChampionTally[];
   mostPlayed: ChampionTally[];
@@ -32,7 +39,11 @@ export interface FunStats {
     deaths: PlayerAverage[];
     assists: PlayerAverage[];
     csPerMinute: PlayerAverage[];
+    /** Different champions played, for anyone past the game minimum. */
+    championPool: PlayerAverage[];
   };
+  /** The pairs who win most as teammates, over enough games together. */
+  duos: Duo[];
   records: {
     kills: SingleGameRecord | null;
     deaths: SingleGameRecord | null;
@@ -113,7 +124,9 @@ export async function funStats(): Promise<FunStats> {
       deaths: perGameLeaders(rows, (row) => row.deaths),
       assists: perGameLeaders(rows, (row) => row.assists),
       csPerMinute: csPerMinuteLeaders(rows),
+      championPool: championPoolLeaders(rows),
     },
+    duos: bestDuos(rows),
     records: {
       kills: bestBy(rows, (row) => row.kills),
       deaths: bestBy(rows, (row) => row.deaths),
@@ -223,6 +236,93 @@ function csPerMinuteLeaders(rows: StatRow[]): PlayerAverage[] {
       games: entry.games,
     }))
     .sort((a, b) => b.value - a.value || a.name.localeCompare(b.name))
+    .slice(0, LEADERBOARD_SIZE);
+}
+
+/**
+ * Games two players need together before they count as a duo. The ladder's
+ * own bar, for the same reason: two wins from two games is not a duo, it is a
+ * coin that landed twice.
+ */
+const MIN_DUO_GAMES = MIN_RANKED_GAMES;
+
+/**
+ * The best win rates on the same side, among pairs with enough games.
+ *
+ * Only games with a winner count, as for every record. Ties go to whoever
+ * held the rate over more games, as on the ladder, and the rate is compared
+ * as the card prints it, to the whole percent.
+ */
+function bestDuos(rows: StatRow[]): Duo[] {
+  const sides = new Map<string, string[]>();
+  const won = new Map<string, boolean>();
+
+  for (const row of rows) {
+    if (row.winner === null) continue;
+    const key = `${row.matchId}:${row.team}`;
+    const side = sides.get(key);
+    if (side === undefined) sides.set(key, [row.name]);
+    else side.push(row.name);
+    won.set(key, row.winner === row.team);
+  }
+
+  const pairs = new Map<string, Duo>();
+
+  for (const [key, side] of sides) {
+    const names = [...side].sort((a, b) => a.localeCompare(b));
+    for (let i = 0; i < names.length; i += 1) {
+      for (let j = i + 1; j < names.length; j += 1) {
+        const pairKey = JSON.stringify([names[i], names[j]]);
+        const duo = pairs.get(pairKey) ?? {
+          names: [names[i], names[j]] as [string, string],
+          wins: 0,
+          games: 0,
+        };
+        duo.games += 1;
+        if (won.get(key)) duo.wins += 1;
+        pairs.set(pairKey, duo);
+      }
+    }
+  }
+
+  const shown = (duo: Duo) => Math.round((duo.wins / duo.games) * 100);
+
+  return [...pairs.values()]
+    .filter((duo) => duo.games >= MIN_DUO_GAMES)
+    .sort((a, b) => shown(b) - shown(a) || b.games - a.games)
+    .slice(0, LEADERBOARD_SIZE);
+}
+
+/** Different champions each player has played, widest pool first. */
+function championPoolLeaders(rows: StatRow[]): PlayerAverage[] {
+  const pools = new Map<
+    string,
+    { riotId: string | null; champions: Set<number>; games: number }
+  >();
+
+  for (const row of rows) {
+    const entry = pools.get(row.name) ?? {
+      riotId: row.riotId,
+      champions: new Set<number>(),
+      games: 0,
+    };
+    entry.games += 1;
+    if (row.championId !== null && row.championId > 0) {
+      entry.champions.add(row.championId);
+    }
+    pools.set(row.name, entry);
+  }
+
+  return [...pools]
+    .filter(([, entry]) => entry.games >= MIN_RANKED_GAMES)
+    .map(([name, entry]) => ({
+      name,
+      riotId: entry.riotId,
+      value: entry.champions.size,
+      games: entry.games,
+    }))
+    // Among equal pools, the one spread over fewer games is the wider habit.
+    .sort((a, b) => b.value - a.value || a.games - b.games || a.name.localeCompare(b.name))
     .slice(0, LEADERBOARD_SIZE);
 }
 

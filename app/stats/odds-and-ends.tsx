@@ -2,9 +2,11 @@ import Image from "next/image";
 import type { ReactNode } from "react";
 
 import {
+  MIN_RANKED_GAMES,
   funStats,
   multikills,
   type ChampionTally,
+  type Duo,
   type Multikills,
   type PlayerAverage,
   type SingleGameRecord,
@@ -78,6 +80,18 @@ export async function OddsAndEnds() {
           <Leaders players={fun.leaders.csPerMinute} unit="cs/min" />
         </Card>
 
+        <Card title="Best duo" note={`win rate together, ${MIN_RANKED_GAMES}+ games`}>
+          <Duos duos={fun.duos} />
+        </Card>
+
+        <Card title="Biggest champion pool" note="different champions played">
+          <Leaders
+            players={fun.leaders.championPool}
+            unit="champs"
+            format={(value) => String(value)}
+          />
+        </Card>
+
         <Card title="Multikills">
           <MultikillBoard multi={multi} />
         </Card>
@@ -138,9 +152,11 @@ export async function OddsAndEnds() {
 function Leaders({
   players,
   unit,
+  format = (value) => value.toFixed(1),
 }: {
   players: PlayerAverage[];
   unit: string;
+  format?: (value: number) => string;
 }) {
   if (players.length === 0) return <Empty />;
 
@@ -150,7 +166,7 @@ function Leaders({
         <li key={player.name} className="flex items-baseline gap-2 text-sm">
           <SpotlightLink name={player.name} className="mr-auto truncate" />
           <span className="font-medium tabular-nums">
-            {player.value.toFixed(1)}
+            {format(player.value)}
           </span>
           <span className="w-12 shrink-0 text-xs text-ink-dim">{unit}</span>
         </li>
@@ -216,6 +232,30 @@ function MultikillBoard({ multi }: { multi: Multikills }) {
         </tbody>
       </table>
     </>
+  );
+}
+
+function Duos({ duos }: { duos: Duo[] }) {
+  if (duos.length === 0) return <Empty />;
+
+  return (
+    <ol className="space-y-1.5">
+      {duos.map((duo) => (
+        <li key={duo.names.join("+")} className="flex items-baseline gap-2 text-sm">
+          <span className="mr-auto min-w-0 truncate">
+            <SpotlightLink name={duo.names[0]} />
+            <span className="text-ink-dim"> + </span>
+            <SpotlightLink name={duo.names[1]} />
+          </span>
+          <span className="font-medium tabular-nums">
+            {Math.round((duo.wins / duo.games) * 100)}%
+          </span>
+          <span className="w-12 shrink-0 text-xs text-ink-dim tabular-nums">
+            {duo.wins}W–{duo.games - duo.wins}L
+          </span>
+        </li>
+      ))}
+    </ol>
   );
 }
 
