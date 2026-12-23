@@ -117,7 +117,7 @@ function MatchCard({
         </div>
 
         {canEdit ? (
-          <div className="mt-4 flex justify-end border-t border-line pt-3">
+          <div className="flex justify-end border-t border-line pt-3">
             <DeleteMatchButton
               matchId={match.id}
               playedAt={match.playedAt.toLocaleDateString("en-GB", {
