@@ -2,7 +2,7 @@
 
 import { Fragment, useMemo, useState, type ReactNode } from "react";
 
-import { inputStyles } from "@/components/ui";
+import { SearchInput } from "@/components/search-input";
 
 export interface RosterEntry {
   id: number;
@@ -36,24 +36,13 @@ export function RosterSearch({ entries }: { entries: RosterEntry[] }) {
 
   return (
     <>
-      <div className="relative mb-4">
-        <input
-          type="search"
+      <div className="mb-4">
+        <SearchInput
           value={query}
-          onChange={(event) => setQuery(event.target.value)}
+          onChange={setQuery}
           placeholder={`Search ${entries.length} players by name or Riot ID`}
-          aria-label="Search players"
-          className={inputStyles}
+          label="Search players"
         />
-        {needle.length > 0 ? (
-          <button
-            type="button"
-            onClick={() => setQuery("")}
-            className="absolute inset-y-0 right-2 text-xs text-ink-dim hover:text-ink"
-          >
-            Clear
-          </button>
-        ) : null}
       </div>
 
       {matching.length === 0 ? (

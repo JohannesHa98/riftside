@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 
 import { PlayerName } from "@/components/player-name";
-import { inputStyles } from "@/components/ui";
+import { SearchInput } from "@/components/search-input";
 import {
   countsFor,
   gameScore,
@@ -543,13 +543,11 @@ function PlayerSearch({
 
   return (
     <div className="relative">
-      <input
-        type="search"
+      <SearchInput
         value={query}
-        onChange={(event) => setQuery(event.target.value)}
+        onChange={setQuery}
         placeholder={placeholder}
-        aria-label={label}
-        className={inputStyles}
+        label={label}
       />
 
       {matches.length > 0 ? (
