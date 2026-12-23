@@ -10,7 +10,8 @@ import { inputStyles } from "@/components/ui";
  * The browser draws its own clear button inside `type="search"`, and in
  * Chrome it is a small blue cross that ignores the theme. Ours replaces it
  * rather than sitting beside it, so there is one control and it matches.
- * Escape still clears, as it does in a native search box.
+ * Escape still clears, as it does in a native search box, which is also
+ * why the button is skipped by Tab.
  */
 export function SearchInput({
   value,
@@ -58,6 +59,9 @@ export function SearchInput({
             inputRef.current?.focus();
           }}
           aria-label="Clear search"
+          // Out of the tab order: Tab from the box should reach the results
+          // under it, not stop here first. Escape clears from the keyboard.
+          tabIndex={-1}
           className="absolute inset-y-0 right-1 flex w-8 items-center justify-center text-ink-dim hover:text-ink"
         >
           <svg viewBox="0 0 16 16" className="size-3.5" aria-hidden>
