@@ -268,17 +268,38 @@ function list(names: string[]): string {
   return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 }
 
+/**
+ * Why a champion is the most banned, where there is a story. Keyed by
+ * champion id; anything not here gets the generic line.
+ */
+const BAN_REASONS: Record<number, string> = {
+  145: "All thanks to Splurrp. Nobody wants to face that Kai'Sa again.",
+};
+
+/** The small line naming the champion behind a slide, and why it is there. */
+function ArtNote({ champion, children }: { champion: string; children: ReactNode }) {
+  return (
+    <Rise delay={850}>
+      <p className="text-xs opacity-70">
+        <span className="font-semibold">{champion}</span> · {children}
+      </p>
+    </Rise>
+  );
+}
+
 function buildSlides(data: Wrapped, champions: Record<number, string>): Slide[] {
   const champ = (id: number | null) =>
     id === null || id <= 0 ? "someone" : (champions[id] ?? `champion #${id}`);
+  // Undefined when a slide has nothing to show, so it falls back to its colour.
+  const splash = (id: number | null | undefined) =>
+    id !== null && id !== undefined && id > 0 ? id : undefined;
   const slides: Slide[] = [];
-  // Null when a slide has nothing to show, so it falls back to its colour.
-  const art = (id: number | null) => (id !== null && id > 0 ? id : undefined);
+  const { art } = data;
 
   slides.push({
     key: "intro",
-    splash: art(data.art.intro),
     tone: "gold",
+    splash: splash(art.intro?.championId),
     body: (
       <>
         <Kicker>Riftside Wrapped</Kicker>
@@ -286,12 +307,13 @@ function buildSlides(data: Wrapped, champions: Record<number, string>): Slide[] 
         <Line>
           {plural(data.games, "game")}. {plural(data.players, "player")}. One Rift.
         </Line>
-        <Aside>
-          {data.bestChampion !== null
-            ? `Behind this: ${champ(data.bestChampion.championId)}, the year's winningest champion at ${percent(data.bestChampion.wins, data.bestChampion.decided)}%. `
-            : ""}
-          Tap the card or press → to start.
-        </Aside>
+        <Aside>Tap the card or press → to start.</Aside>
+        {data.bestChampion !== null ? (
+          <ArtNote champion={champ(data.bestChampion.championId)}>
+            {data.bestChampion.wins}–{data.bestChampion.decided - data.bestChampion.wins}, the
+            winningest champion of the year
+          </ArtNote>
+        ) : null}
       </>
     ),
   });
@@ -300,8 +322,8 @@ function buildSlides(data: Wrapped, champions: Record<number, string>): Slide[] 
     const hours = Math.round(data.totalSeconds / 3600);
     slides.push({
       key: "time",
-      splash: art(data.art.time),
       tone: "blue",
+      splash: splash(art.time?.championId),
       body: (
         <>
           <Kicker>Time on the Rift</Kicker>
@@ -315,6 +337,11 @@ function buildSlides(data: Wrapped, champions: Record<number, string>): Slide[] 
           {data.longestSeconds !== null ? (
             <Aside>The longest game dragged on for {Math.round(data.longestSeconds / 60)} minutes.</Aside>
           ) : null}
+          {art.time !== null ? (
+            <ArtNote champion={champ(art.time.championId)}>
+              {art.time.who}, the standout of that longest game
+            </ArtNote>
+          ) : null}
         </>
       ),
     });
@@ -323,8 +350,8 @@ function buildSlides(data: Wrapped, champions: Record<number, string>): Slide[] 
   if (data.bigNight !== null && data.bigNight.games > 1) {
     slides.push({
       key: "night",
-      splash: art(data.art.night),
       tone: "red",
+      splash: splash(art.night?.championId),
       body: (
         <>
           <Kicker>The big night</Kicker>
@@ -333,6 +360,11 @@ function buildSlides(data: Wrapped, champions: Record<number, string>): Slide[] 
           </Big>
           <Line>on {data.bigNight.label}.</Line>
           <Aside>Nobody went to bed early.</Aside>
+          {art.night !== null ? (
+            <ArtNote champion={champ(art.night.championId)}>
+              picked {plural(art.night.count ?? 0, "time")} that night
+            </ArtNote>
+          ) : null}
         </>
       ),
     });
@@ -342,8 +374,8 @@ function buildSlides(data: Wrapped, champions: Record<number, string>): Slide[] 
   if (top !== undefined) {
     slides.push({
       key: "present",
-      splash: art(data.art.present),
       tone: "gold",
+      splash: splash(art.present?.championId),
       body: (
         <>
           <Kicker>Ever-present</Kicker>
@@ -353,6 +385,11 @@ function buildSlides(data: Wrapped, champions: Record<number, string>): Slide[] 
             <Aside>
               Then {list(chasers.map((entry) => `${entry.name} (${entry.games})`))}.
             </Aside>
+          ) : null}
+          {art.present !== null ? (
+            <ArtNote champion={champ(art.present.championId)}>
+              {top.name}&apos;s go-to, {plural(art.present.count ?? 0, "game")}
+            </ArtNote>
           ) : null}
         </>
       ),
@@ -364,7 +401,7 @@ function buildSlides(data: Wrapped, champions: Record<number, string>): Slide[] 
     slides.push({
       key: "champion",
       tone: "gold",
-      splash: c.championId,
+      splash: splash(c.championId),
       body: (
         <>
           <Kicker>Champion of the year</Kicker>
@@ -380,16 +417,17 @@ function buildSlides(data: Wrapped, champions: Record<number, string>): Slide[] 
   }
 
   if (data.mostBanned !== null) {
+    const b = data.mostBanned;
     slides.push({
       key: "banned",
       tone: "red",
-      splash: data.mostBanned.championId,
+      splash: splash(b.championId),
       body: (
         <>
           <Kicker>Public enemy</Kicker>
-          <Big>{champ(data.mostBanned.championId)}</Big>
-          <Line>Banned {plural(data.mostBanned.bans, "time")}.</Line>
-          <Aside>Nobody wanted to deal with it.</Aside>
+          <Big>{champ(b.championId)}</Big>
+          <Line>Banned {plural(b.bans, "time")}.</Line>
+          <Aside>{BAN_REASONS[b.championId] ?? "Nobody wanted to deal with it."}</Aside>
         </>
       ),
     });
@@ -399,8 +437,8 @@ function buildSlides(data: Wrapped, champions: Record<number, string>): Slide[] 
     const b = data.biggestGame;
     slides.push({
       key: "kills",
-      splash: art(data.art.kills),
       tone: "blue",
+      splash: splash(b?.championId),
       body: (
         <>
           <Kicker>The year in kills</Kicker>
@@ -409,10 +447,9 @@ function buildSlides(data: Wrapped, champions: Record<number, string>): Slide[] 
           </Big>
           <Line>kills between you.</Line>
           {b !== null ? (
-            <Aside>
-              The biggest game: {b.name} on {champ(b.championId)}, {b.kills}/{b.deaths}/
-              {b.assists}.
-            </Aside>
+            <ArtNote champion={champ(b.championId)}>
+              {b.name} went {b.kills}/{b.deaths}/{b.assists}, the biggest game of the year
+            </ArtNote>
           ) : null}
         </>
       ),
@@ -423,24 +460,76 @@ function buildSlides(data: Wrapped, champions: Record<number, string>): Slide[] 
   if (m.pentas > 0 || m.quadras > 0) {
     slides.push({
       key: "multikills",
-      splash: art(data.art.multikills),
       tone: "gold",
-      body:
-        m.pentas > 0 ? (
-          <>
-            <Kicker>Multikills</Kicker>
-            <Big>{plural(m.pentas, "penta")}</Big>
-            <Line>{m.pentaNames.length > 0 ? `by ${list(m.pentaNames)}.` : "this year."}</Line>
-            <Aside>And {plural(m.quadras, "quadra")} that came up one short.</Aside>
-          </>
-        ) : (
-          <>
-            <Kicker>Multikills</Kicker>
-            <Big>{plural(m.quadras, "quadra")}</Big>
-            <Line>and not a single penta.</Line>
-            <Aside>Somebody always steals the last one.</Aside>
-          </>
-        ),
+      splash: splash(art.multikills?.championId),
+      body: (
+        <>
+          {m.pentas > 0 ? (
+            <>
+              <Kicker>Multikills</Kicker>
+              <Big>{plural(m.pentas, "penta")}</Big>
+              <Line>{m.pentaNames.length > 0 ? `by ${list(m.pentaNames)}.` : "this year."}</Line>
+              <Aside>And {plural(m.quadras, "quadra")} that came up one short.</Aside>
+            </>
+          ) : (
+            <>
+              <Kicker>Multikills</Kicker>
+              <Big>{plural(m.quadras, "quadra")}</Big>
+              <Line>and not a single penta.</Line>
+              <Aside>Somebody always steals the last one.</Aside>
+            </>
+          )}
+          {art.multikills !== null ? (
+            <ArtNote champion={champ(art.multikills.championId)}>
+              {art.multikills.who !== null ? `${art.multikills.who}'s ` : "the "}first{" "}
+              {m.pentas > 0 ? "penta" : "quadra"} of the year
+            </ArtNote>
+          ) : null}
+        </>
+      ),
+    });
+  }
+
+  if (data.firstBlood !== null) {
+    const f = data.firstBlood;
+    slides.push({
+      key: "first-blood",
+      tone: "red",
+      splash: splash(f.championId),
+      body: (
+        <>
+          <Kicker>First blood</Kicker>
+          <Big>{f.name}</Big>
+          <Line>
+            drew first blood {plural(f.count, "time")}, in {percent(f.count, f.of)}% of their
+            games.
+          </Line>
+          <Aside>The game had barely started.</Aside>
+          {f.championId !== null ? (
+            <ArtNote champion={champ(f.championId)}>their favourite for an early kill</ArtNote>
+          ) : null}
+        </>
+      ),
+    });
+  }
+
+  if (data.biggestCrit !== null) {
+    const c = data.biggestCrit;
+    slides.push({
+      key: "crit",
+      tone: "gold",
+      splash: splash(c.championId),
+      body: (
+        <>
+          <Kicker>Biggest crit</Kicker>
+          <Big>
+            <CountUp value={c.damage} />
+          </Big>
+          <Line>damage in a single critical strike, from {c.name}.</Line>
+          <Aside>Somebody was standing very still.</Aside>
+          <ArtNote champion={champ(c.championId)}>the one swinging</ArtNote>
+        </>
+      ),
     });
   }
 
@@ -448,8 +537,8 @@ function buildSlides(data: Wrapped, champions: Record<number, string>): Slide[] 
     const d = data.duo;
     slides.push({
       key: "duo",
-      splash: art(data.art.duo),
       tone: "blue",
+      splash: splash(art.duo?.championId),
       body: (
         <>
           <Kicker>Dream team</Kicker>
@@ -462,6 +551,11 @@ function buildSlides(data: Wrapped, champions: Record<number, string>): Slide[] 
             {d.wins}–{d.games - d.wins} on the same side. {percent(d.wins, d.games)}%.
           </Line>
           <Aside>The balancer should probably split them up.</Aside>
+          {art.duo !== null ? (
+            <ArtNote champion={champ(art.duo.championId)}>
+              played {plural(art.duo.count ?? 0, "time")} in their games together
+            </ArtNote>
+          ) : null}
         </>
       ),
     });
@@ -472,7 +566,7 @@ function buildSlides(data: Wrapped, champions: Record<number, string>): Slide[] 
     slides.push({
       key: "one-trick",
       tone: "gold",
-      splash: o.championId,
+      splash: splash(o.championId),
       body: (
         <>
           <Kicker>One-trick of the year</Kicker>
@@ -491,6 +585,7 @@ function buildSlides(data: Wrapped, champions: Record<number, string>): Slide[] 
     slides.push({
       key: "feeder",
       tone: "red",
+      splash: splash(f.championId),
       body: (
         <>
           <Kicker>The feeder award</Kicker>
@@ -506,10 +601,11 @@ function buildSlides(data: Wrapped, champions: Record<number, string>): Slide[] 
 
   if (data.sides.blue + data.sides.red > 0) {
     const { blue, red } = data.sides;
+    const winner = blue >= red ? "blue" : "red";
     slides.push({
       key: "sides",
-      splash: art(data.art.sides),
-      tone: blue >= red ? "blue" : "red",
+      tone: winner,
+      splash: splash(art.sides?.championId),
       body: (
         <>
           <Kicker>Blue versus red</Kicker>
@@ -523,6 +619,11 @@ function buildSlides(data: Wrapped, champions: Record<number, string>): Slide[] 
               ? "Dead even. The Rift has no favourites."
               : `${blue > red ? "Blue" : "Red"} side won ${percent(Math.max(blue, red), blue + red)}% of the games.`}
           </Line>
+          {art.sides !== null ? (
+            <ArtNote champion={champ(art.sides.championId)}>
+              {plural(art.sides.count ?? 0, "win")} on {winner} side, more than any other champion
+            </ArtNote>
+          ) : null}
         </>
       ),
     });
@@ -530,14 +631,19 @@ function buildSlides(data: Wrapped, champions: Record<number, string>): Slide[] 
 
   slides.push({
     key: "outro",
-    splash: art(data.art.outro),
     tone: "gold",
+    splash: splash(art.outro?.championId),
     body: (
       <>
         <Kicker>That is a wrap</Kicker>
         <Big>GG</Big>
         <Line>See you on the Rift in {data.year + 1}.</Line>
         <Aside>Tap to watch it again.</Aside>
+        {art.outro !== null ? (
+          <ArtNote champion={champ(art.outro.championId)}>
+            {art.outro.who}, the standout of the last game of the year
+          </ArtNote>
+        ) : null}
       </>
     ),
   });

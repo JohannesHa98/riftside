@@ -51,23 +51,35 @@ export interface Wrapped {
   oneTrick: { name: string; championId: number; games: number; of: number } | null;
   feeder: { name: string; deaths: number; championId: number | null } | null;
   sides: { blue: number; red: number };
+  /** Who drew first blood most often, and on what. */
+  firstBlood: { name: string; count: number; of: number; championId: number | null } | null;
+  /** The single biggest critical strike of the year. */
+  biggestCrit: { name: string; damage: number; championId: number } | null;
   /** The best win rate on a champion, over the ladder's minimum of games. */
   bestChampion: WrappedChampion | null;
   /**
    * A champion to put behind each slide that has no champion of its own,
-   * each picked from the games that slide is about.
+   * each picked from the games that slide is about — with who played it, or
+   * how often, so the slide can say why it is there.
    */
   art: {
-    intro: number | null;
-    time: number | null;
-    night: number | null;
-    present: number | null;
-    kills: number | null;
-    multikills: number | null;
-    duo: number | null;
-    sides: number | null;
-    outro: number | null;
+    intro: WrappedArt | null;
+    time: WrappedArt | null;
+    night: WrappedArt | null;
+    present: WrappedArt | null;
+    multikills: WrappedArt | null;
+    duo: WrappedArt | null;
+    sides: WrappedArt | null;
+    outro: WrappedArt | null;
   };
+}
+
+export interface WrappedArt {
+  championId: number;
+  /** Who played it, where one player is the point. */
+  who: string | null;
+  /** How many games, where a count is the point. */
+  count: number | null;
 }
 
 function yearIn(date: Date): number {
@@ -92,7 +104,7 @@ export async function wrapped(): Promise<Wrapped | null> {
 
   const inYear = sql`extract(year from ${matches.playedAt} at time zone ${TIME_ZONE}) = ${year}`;
 
-  const [games, rows, bans, multi] = await Promise.all([
+  const [games, rows, bans, multi, extras] = await Promise.all([
     db
       .select({
         id: matches.id,
@@ -125,6 +137,7 @@ export async function wrapped(): Promise<Wrapped | null> {
       .innerJoin(matches, eq(matches.id, matchBans.matchId))
       .where(inYear),
     yearMultikills(year),
+    yearExtras(year),
   ]);
 
   if (games.length === 0) return null;
@@ -283,25 +296,34 @@ export async function wrapped(): Promise<Wrapped | null> {
   // not show the same art twice.
   const used = new Set<number>(
     [
+      extras.firstBlood?.championId,
+      extras.biggestCrit?.championId,
       championOfYear?.championId,
       banCounts[0]?.[0],
       oneTrick?.championId,
       feeder?.championId,
       biggestGame?.championId,
-      multi.artChampionId,
+      multi.art?.championId,
       bestChampion?.championId,
     ].filter((id): id is number => typeof id === "number" && id > 0),
   );
 
-  const fresh = (choices: number[]): number | null => {
-    const pick = choices.find((id) => !used.has(id)) ?? choices[0] ?? null;
-    if (pick !== null) used.add(pick);
+  const fresh = (choices: WrappedArt[]): WrappedArt | null => {
+    const pick =
+      choices.find((choice) => !used.has(choice.championId)) ?? choices[0] ?? null;
+    if (pick !== null) used.add(pick.championId);
     return pick;
   };
 
   const art: Wrapped["art"] = {
-    intro: bestChampion?.championId ?? null,
-    time: longest === undefined ? null : fresh(standouts(rows.filter((row) => row.matchId === longest.id))),
+    intro:
+      bestChampion === null
+        ? null
+        : { championId: bestChampion.championId, who: null, count: bestChampion.decided },
+    time:
+      longest === undefined
+        ? null
+        : fresh(standouts(rows.filter((row) => row.matchId === longest.id))),
     night:
       busiest === undefined
         ? null
@@ -309,9 +331,12 @@ export async function wrapped(): Promise<Wrapped | null> {
     present:
       everPresent[0] === undefined
         ? null
-        : fresh(picksByCount(rows.filter((row) => row.name === everPresent[0].name))),
-    kills: biggestGame?.championId ?? null,
-    multikills: multi.artChampionId,
+        : fresh(
+            picksByCount(rows.filter((row) => row.name === everPresent[0].name)).map(
+              (choice) => ({ ...choice, who: everPresent[0].name }),
+            ),
+          ),
+    multikills: multi.art,
     duo: fresh(picksByCount(duoGames)),
     sides: fresh(
       picksByCount(rows.filter((row) => row.team === winningSide && row.winner === winningSide)),
@@ -355,6 +380,8 @@ export async function wrapped(): Promise<Wrapped | null> {
       blue: games.filter((game) => game.winner === "blue").length,
       red: games.filter((game) => game.winner === "red").length,
     },
+    firstBlood: extras.firstBlood,
+    biggestCrit: extras.biggestCrit,
     bestChampion,
     art,
   };
@@ -365,29 +392,32 @@ function score(row: { kills: number | null; deaths: number | null; assists: numb
   return (row.kills ?? 0) + (row.assists ?? 0) / 2 - (row.deaths ?? 0);
 }
 
-/** Champions picked in some games, most often first. */
-function picksByCount(rows: Array<{ championId: number | null }>): number[] {
+/** Champions picked in some games, most often first, with how often. */
+function picksByCount(rows: Array<{ championId: number | null }>): WrappedArt[] {
   const counts = count(
     rows
       .map((row) => row.championId)
       .filter((id): id is number => id !== null && id > 0),
   );
-  return [...counts].sort((a, b) => b[1] - a[1] || a[0] - b[0]).map(([id]) => id);
+  return [...counts]
+    .sort((a, b) => b[1] - a[1] || a[0] - b[0])
+    .map(([championId, games]) => ({ championId, who: null, count: games }));
 }
 
-/** Champions in some games, the best-played game's first. */
+/** Champions in some games, the best-played game's first, with who played it. */
 function standouts(
   rows: Array<{
+    name: string;
     championId: number | null;
     kills: number | null;
     deaths: number | null;
     assists: number | null;
   }>,
-): number[] {
+): WrappedArt[] {
   return rows
     .filter((row) => row.kills !== null && row.championId !== null && row.championId > 0)
     .sort((a, b) => score(b) - score(a))
-    .map((row) => row.championId!);
+    .map((row) => ({ championId: row.championId!, who: row.name, count: null }));
 }
 
 function count<T>(items: T[]): Map<T, number> {
@@ -443,7 +473,7 @@ function bestDuo(
  */
 async function yearMultikills(
   year: number,
-): Promise<Wrapped["multikills"] & { artChampionId: number | null }> {
+): Promise<Wrapped["multikills"] & { art: WrappedArt | null }> {
   const result = await db.execute<{
     name: string | null;
     quadras: number;
@@ -477,22 +507,106 @@ async function yearMultikills(
   let pentas = 0;
   let quadras = 0;
   const pentaNames: string[] = [];
-  // Whichever champion a penta was on, or failing that a quadra.
-  let pentaChampion: number | null = null;
-  let quadraChampion: number | null = null;
+  // Whichever champion a penta was on, and whose, or failing that a quadra.
+  let penta: WrappedArt | null = null;
+  let quadra: WrappedArt | null = null;
 
   for (const row of result.rows) {
     pentas += row.pentas;
     quadras += row.quadras;
     if (row.name !== null && row.pentas > 0) pentaNames.push(row.name);
-    pentaChampion ??= row.penta_champion;
-    quadraChampion ??= row.quadra_champion;
+    if (penta === null && row.penta_champion !== null) {
+      penta = { championId: row.penta_champion, who: row.name, count: null };
+    }
+    if (quadra === null && row.quadra_champion !== null) {
+      quadra = { championId: row.quadra_champion, who: row.name, count: null };
+    }
   }
 
   return {
     pentas,
     quadras,
     pentaNames: pentaNames.sort((a, b) => a.localeCompare(b)),
-    artChampionId: pentaChampion ?? quadraChampion,
+    art: penta ?? quadra,
+  };
+}
+
+/**
+ * Stats the site records nowhere else, read from the archived client
+ * response like the multikills: who drew first blood, and the biggest crit.
+ * One row per participant of the year's games, which is a few hundred.
+ */
+async function yearExtras(
+  year: number,
+): Promise<Pick<Wrapped, "firstBlood" | "biggestCrit">> {
+  const result = await db.execute<{
+    name: string | null;
+    champion_id: number | null;
+    first_blood: boolean | null;
+    crit: number | null;
+  }>(sql`
+    select
+      p.name,
+      (part->>'championId')::int as champion_id,
+      (part->'stats'->>'firstBloodKill')::boolean as first_blood,
+      (part->'stats'->>'largestCriticalStrike')::int as crit
+    from matches m
+    cross join lateral jsonb_array_elements(m.raw_payload->'participants') as part
+    cross join lateral (
+      select ident->'player'->>'puuid' as puuid
+      from jsonb_array_elements(m.raw_payload->'participantIdentities') as ident
+      where ident->'participantId' = part->'participantId'
+      limit 1
+    ) as who
+    left join match_players mp on mp.match_id = m.id and mp.puuid = who.puuid
+    left join players p on p.id = mp.player_id
+    where m.raw_payload is not null
+      and extract(year from m.played_at at time zone ${TIME_ZONE}) = ${year}
+  `);
+
+  const bloods = new Map<string, { count: number; champions: Map<number, number> }>();
+  const gamesBy = new Map<string, number>();
+  let biggestCrit: Wrapped["biggestCrit"] = null;
+
+  for (const row of result.rows) {
+    // Someone not on the roster has no name to put on a slide.
+    if (row.name === null) continue;
+    gamesBy.set(row.name, (gamesBy.get(row.name) ?? 0) + 1);
+
+    if (row.first_blood === true) {
+      const entry = bloods.get(row.name) ?? { count: 0, champions: new Map() };
+      entry.count += 1;
+      if (row.champion_id !== null) {
+        entry.champions.set(row.champion_id, (entry.champions.get(row.champion_id) ?? 0) + 1);
+      }
+      bloods.set(row.name, entry);
+    }
+
+    if (
+      row.crit !== null &&
+      row.champion_id !== null &&
+      (biggestCrit === null || row.crit > biggestCrit.damage)
+    ) {
+      biggestCrit = { name: row.name, damage: row.crit, championId: row.champion_id };
+    }
+  }
+
+  const [leader] = [...bloods].sort(
+    (a, b) => b[1].count - a[1].count || a[0].localeCompare(b[0]),
+  );
+
+  return {
+    firstBlood:
+      leader === undefined
+        ? null
+        : {
+            name: leader[0],
+            count: leader[1].count,
+            of: gamesBy.get(leader[0]) ?? leader[1].count,
+            championId: [...leader[1].champions].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null,
+          },
+    // A crit of a few hundred is just an auto attack; it only earns a slide
+    // when someone actually built for it.
+    biggestCrit: biggestCrit !== null && biggestCrit.damage >= 500 ? biggestCrit : null,
   };
 }
