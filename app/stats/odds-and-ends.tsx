@@ -2,7 +2,6 @@ import Image from "next/image";
 import type { ReactNode } from "react";
 
 import {
-  MIN_RANKED_GAMES,
   funStats,
   multikills,
   type ChampionTally,
@@ -80,7 +79,7 @@ export async function OddsAndEnds() {
           <Leaders players={fun.leaders.csPerMinute} unit="cs/min" />
         </Card>
 
-        <Card title="Best duo" note={`win rate together, ${MIN_RANKED_GAMES}+ games`}>
+        <Card title="Best duo" note="win rate together">
           <Duos duos={fun.duos} />
         </Card>
 
