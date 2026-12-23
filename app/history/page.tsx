@@ -256,10 +256,11 @@ function ParticipantRow({
           src={icon}
           alt={championLabel(champions, player.championId)}
           title={championLabel(champions, player.championId)}
-          width={24}
-          height={24}
+          width={28}
+          height={28}
           unoptimized
-          className="size-6 shrink-0 rounded"
+          // The same size as the bans under the line-up.
+          className="size-7 shrink-0 rounded"
         />
       ) : (
         <span className="w-12 shrink-0 text-xs text-ink-dim">
