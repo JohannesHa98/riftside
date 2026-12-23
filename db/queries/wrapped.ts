@@ -88,6 +88,14 @@ export interface Wrapped {
 }
 
 export const AWARD_KEYS = [
+  // First in the list wins when someone tops more than one.
+  "kills",
+  "surrenders",
+  "physicalDamage",
+  "bigPhysical",
+  "bigObjective",
+  "objectives",
+  "jungleCamps",
   "winRate",
   "kda",
   "assists",
@@ -115,9 +123,17 @@ export type AwardKey = (typeof AWARD_KEYS)[number];
  */
 export type RoastKey = "underdog" | "respawner";
 
+/**
+ * The year's best game on a role, by anyone. Handed out before every other
+ * award: holding the best ADC game of the year beats leading a table.
+ */
+export type RoleGameKey = "bestRoleGame";
+
 export interface RegularAward {
   name: string;
-  award: AwardKey | RoastKey;
+  award: AwardKey | RoastKey | RoleGameKey;
+  /** For the best game on a role: which role. */
+  role: Role | null;
   /** The figure the award is for, unformatted. */
   value: number;
   /** Their place among the regulars on it, 1 being the best. */
@@ -131,6 +147,8 @@ export interface RegularAward {
   personal: boolean;
   /** For the best-game award: the game itself. */
   game: { kills: number; deaths: number; assists: number; championId: number | null } | null;
+  /** For a single-game award: the champion that game was on. */
+  on: number | null;
   /** For the champion and role records: which, and the record on it. */
   record: { championId: number | null; role: Role | null; wins: number; decided: number } | null;
   art: WrappedArt | null;
@@ -469,7 +487,9 @@ export async function wrapped(): Promise<Wrapped | null> {
         ? fresh([{ championId: award.game.championId, who: award.name, count: null, kda: null }])
         : award.award === "championRecord" && award.record?.championId
           ? fresh([{ championId: award.record.championId, who: award.name, count: null, kda: null }])
-          : fresh(
+          : award.on !== null
+            ? fresh([{ championId: award.on, who: award.name, count: null, kda: null }])
+            : fresh(
             picksByCount(rows.filter((row) => row.name === award.name)).map((choice) => ({
               ...choice,
               who: award.name,
@@ -688,6 +708,10 @@ async function yearExtras(
     crit: number | null;
     wards: number | null;
     taken: number | null;
+    surrendered: boolean | null;
+    physical: number | null;
+    objectives: number | null;
+    jungle: number | null;
     heal: number | null;
     cc: number | null;
     turrets: number | null;
@@ -701,7 +725,11 @@ async function yearExtras(
       (part->'stats'->>'totalDamageTaken')::int as taken,
       (part->'stats'->>'totalHeal')::int as heal,
       (part->'stats'->>'timeCCingOthers')::int as cc,
-      (part->'stats'->>'turretKills')::int as turrets
+      (part->'stats'->>'turretKills')::int as turrets,
+      (part->'stats'->>'gameEndedInSurrender')::boolean as surrendered,
+      (part->'stats'->>'physicalDamageDealtToChampions')::int as physical,
+      (part->'stats'->>'damageDealtToObjectives')::int as objectives,
+      (part->'stats'->>'neutralMinionsKilled')::int as jungle
     from matches m
     cross join lateral jsonb_array_elements(m.raw_payload->'participants') as part
     cross join lateral (
@@ -726,13 +754,30 @@ async function yearExtras(
     if (row.name === null) continue;
     gamesBy.set(row.name, (gamesBy.get(row.name) ?? 0) + 1);
 
-    const totals = raw.get(row.name) ?? { games: 0, wards: 0, taken: 0, heal: 0, cc: 0, turrets: 0 };
+    const totals = raw.get(row.name) ?? {
+      games: 0, wards: 0, taken: 0, heal: 0, cc: 0, turrets: 0,
+      surrenders: 0, physical: 0, objectives: 0, jungle: 0,
+      bigPhysical: { value: 0, championId: null },
+      bigObjective: { value: 0, championId: null },
+    };
     totals.games += 1;
     totals.wards += row.wards ?? 0;
     totals.taken += row.taken ?? 0;
     totals.heal += row.heal ?? 0;
     totals.cc += row.cc ?? 0;
     totals.turrets += row.turrets ?? 0;
+    // Both sides of a surrendered game carry the flag: this counts games
+    // that ended that way, not who typed it.
+    if (row.surrendered === true) totals.surrenders += 1;
+    totals.physical += row.physical ?? 0;
+    totals.objectives += row.objectives ?? 0;
+    totals.jungle += row.jungle ?? 0;
+    if ((row.physical ?? 0) > totals.bigPhysical.value) {
+      totals.bigPhysical = { value: row.physical ?? 0, championId: row.champion_id };
+    }
+    if ((row.objectives ?? 0) > totals.bigObjective.value) {
+      totals.bigObjective = { value: row.objectives ?? 0, championId: row.champion_id };
+    }
     raw.set(row.name, totals);
 
     if (row.first_blood === true) {
@@ -782,6 +827,13 @@ interface RawTotals {
   heal: number;
   cc: number;
   turrets: number;
+  surrenders: number;
+  physical: number;
+  objectives: number;
+  jungle: number;
+  /** Their single biggest game on each, and the champion it was on. */
+  bigPhysical: { value: number; championId: number | null };
+  bigObjective: { value: number; championId: number | null };
 }
 
 type AwardRow = {
@@ -935,6 +987,13 @@ function regularAwards(
     crowdControl: { value: (_, r) => (r === undefined ? null : r.cc / r.games), higher: true },
     turrets: { value: (_, r) => (r === undefined ? null : r.turrets / r.games), higher: true },
     streak: { value: (t) => (t.streak < 3 ? null : t.streak), higher: true },
+    kills: { value: (t) => rate(t.kills, t.tracked), higher: true },
+    surrenders: { value: (_, r) => (r === undefined ? null : r.surrenders / r.games), higher: true },
+    physicalDamage: { value: (_, r) => (r === undefined ? null : r.physical / r.games), higher: true },
+    bigPhysical: { value: (_, r) => r?.bigPhysical.value ?? null, higher: true },
+    bigObjective: { value: (_, r) => r?.bigObjective.value ?? null, higher: true },
+    objectives: { value: (_, r) => (r === undefined ? null : r.objectives / r.games), higher: true },
+    jungleCamps: { value: (_, r) => (r === undefined ? null : r.jungle / r.games), higher: true },
     championRecord: { value: (t) => bestRecord(t.byChampion, 4)?.rate ?? null, higher: true },
     roleRecord: { value: (t) => bestRecord(t.byRole, 5)?.rate ?? null, higher: true },
   };
@@ -961,6 +1020,37 @@ function regularAwards(
   const given = new Set<AwardKey>();
   const awards: Omit<RegularAward, "art">[] = [];
   const waiting = new Set(unnamed);
+
+  // The best game of the year on each role, among everyone on the roster.
+  const roleBest = new Map<Role, AwardRow>();
+  for (const row of rows) {
+    const role = roles.get(row.id) ?? null;
+    if (role === null || row.kills === null) continue;
+    const held = roleBest.get(role);
+    if (held === undefined || score(row) > score(held)) roleBest.set(role, row);
+  }
+  for (const [role, row] of roleBest) {
+    if (!waiting.has(row.name)) continue;
+    waiting.delete(row.name);
+    awards.push({
+      name: row.name,
+      award: "bestRoleGame",
+      role,
+      value: score(row),
+      rank: 1,
+      of: 0,
+      games: byName.get(row.name)?.games ?? 0,
+      personal: false,
+      game: {
+        kills: row.kills ?? 0,
+        deaths: row.deaths ?? 0,
+        assists: row.assists ?? 0,
+        championId: row.championId,
+      },
+      on: row.championId,
+      record: null,
+    });
+  }
 
   while (waiting.size > 0) {
     // Once every award is taken, they may be given again.
@@ -1007,6 +1097,7 @@ function regularAwards(
     awards.push({
       name: pick.name,
       award,
+      role: null,
       value:
         roast?.value ??
         (personal ? score(t.best ?? { kills: 0, deaths: 0, assists: 0 }) : pick.value),
@@ -1016,6 +1107,12 @@ function regularAwards(
       games: t.games,
       personal,
       game: award === "bestGame" ? t.best : null,
+      on:
+        award === "bigPhysical"
+          ? (raw.get(pick.name)?.bigPhysical.championId ?? null)
+          : award === "bigObjective"
+            ? (raw.get(pick.name)?.bigObjective.championId ?? null)
+            : null,
       record:
         champion !== null
           ? { championId: champion.key, role: null, wins: champion.wins, decided: champion.decided }

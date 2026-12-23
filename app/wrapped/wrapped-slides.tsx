@@ -687,7 +687,41 @@ function RegularSlide({
   const g = a.game;
   const r = a.record;
 
-  const words: Record<RegularAward["award"], { title: string; line: string }> = {
+  // What players call each role; bot lane is the ADC.
+  const roleName = (role: RegularAward["role"]) =>
+    role === null ? "" : role === "bot" ? "ADC" : ROLE_LABELS[role];
+
+  const words: Record<RegularAward["award"], { title: string; line: string; aside?: string }> = {
+    bestRoleGame: {
+      title: `Best ${roleName(a.role)} game of the year`,
+      line: g === null ? "" : `${g.kills}/${g.deaths}/${g.assists} on ${champ(g.championId)}.`,
+      aside: `Nobody played ${roleName(a.role)} better in a single game, all year.`,
+    },
+    kills: { title: "The killer", line: `${v.toFixed(1)} kills a game.` },
+    surrenders: {
+      title: "Early nights",
+      line: `${pct(v)} of their games ended in a surrender.`,
+      aside: "More than anyone's. Whichever side typed it.",
+    },
+    physicalDamage: {
+      title: "The bruiser",
+      line: `${(v / 1000).toFixed(1)}k physical damage to champions a game.`,
+    },
+    bigPhysical: {
+      title: "One huge game",
+      line: `${Math.round(v / 1000)}k physical damage to champions in a single game, on ${champ(a.on)}.`,
+      aside: "The biggest of anyone this year.",
+    },
+    bigObjective: {
+      title: "The siege",
+      line: `${Math.round(v / 1000)}k damage to objectives in a single game, on ${champ(a.on)}.`,
+      aside: "Towers, dragons, Baron. The most anyone did in one game.",
+    },
+    objectives: {
+      title: "The objective hunter",
+      line: `${(v / 1000).toFixed(1)}k damage to objectives a game.`,
+    },
+    jungleCamps: { title: "The jungle farmer", line: `${Math.round(v)} jungle monsters a game.` },
     winRate: { title: "The winner", line: `won ${pct(v)} of their games.` },
     kda: { title: "Untouchable", line: `a ${v.toFixed(1)} KDA across ${a.games} games.` },
     assists: { title: "The playmaker", line: `${v.toFixed(1)} assists a game.` },
@@ -725,10 +759,11 @@ function RegularSlide({
     respawner: { title: "Professional respawner", line: `${v.toFixed(1)} deaths a game.` },
   };
 
-  const { title, line } = words[a.award];
+  const { title, line, aside: own } = words[a.award];
 
   const aside =
-    a.award === "underdog"
+    own ??
+    (a.award === "underdog"
       ? "The lowest of the regulars, and still turning up every week. Respect."
       : a.award === "respawner"
         ? "The most of the regulars. The grey screen knows them well."
@@ -736,10 +771,15 @@ function RegularSlide({
           ? "Their best game of the year."
           : a.rank === 1
             ? `Best of all ${a.of} regulars.`
-            : `${ordinal(a.rank)} of all ${a.of} regulars.`;
+            : `${ordinal(a.rank)} of all ${a.of} regulars.`);
 
-  // A best game or a champion record already names its champion.
-  const namesItsChampion = a.award === "bestGame" || a.award === "championRecord";
+  // These already name their champion, or are about one game on it.
+  const namesItsChampion =
+    a.award === "bestGame" ||
+    a.award === "bestRoleGame" ||
+    a.award === "championRecord" ||
+    a.award === "bigPhysical" ||
+    a.award === "bigObjective";
 
   return (
     <>
