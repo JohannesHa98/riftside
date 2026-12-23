@@ -879,7 +879,7 @@ function awardWords(
     winRate: { title: "The Winner", line: `won ${pct(v)} of their games.` },
     kda: { title: "The Untouchable", line: `a ${v.toFixed(1)} KDA across ${a.games} games.` },
     assists: { title: "The Playmaker", line: `${v.toFixed(1)} assists a game.` },
-    damage: { title: "The Damage Dealer", line: `${Math.round(v)} damage to champions a minute.` },
+    damage: { title: "The Wrecking Ball", line: `${Math.round(v)} damage to champions a minute.` },
     farming: { title: "The Farmer", line: `${v.toFixed(1)} CS a minute.` },
     vision: { title: "The Lighthouse", line: `${v.toFixed(2)} vision score a minute.` },
     survival: { title: "The Survivor", line: `only ${v.toFixed(1)} deaths a game.` },
@@ -894,11 +894,6 @@ function awardWords(
     },
     wards: { title: "The Ward Bot", line: `${v.toFixed(1)} wards placed a game.` },
     tank: { title: "The Wall", line: `${Math.round(v / 1000)}k damage taken a game.` },
-    punchingBag: {
-      title: "The Punching Bag",
-      line: `${Math.round(v / 1000)}k damage taken a game, more than anyone.`,
-      aside: "Somebody had to stand in front.",
-    },
     healing: { title: "The Fountain", line: `${(v / 1000).toFixed(1)}k healing a game.` },
     crowdControl: {
       title: "The Jailer",
