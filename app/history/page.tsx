@@ -200,8 +200,8 @@ function Lineup({
       </ul>
 
       {bans.length > 0 ? (
-        <div className="mt-2 flex items-center gap-1.5 border-t border-line/60 pt-2">
-          <span className="mr-1 text-xs text-ink-dim">Bans</span>
+        <div className="mt-1.5 flex items-center gap-2 border-t border-line/60 py-2">
+          <span className="mr-1 text-xs leading-none text-ink-dim">Bans</span>
           {bans.map((championId, index) => (
             <BannedChampion
               key={`${championId}-${index}`}
@@ -231,10 +231,10 @@ function BannedChampion({
       src={icon}
       alt={`${name} (banned)`}
       title={`${name} (banned)`}
-      width={20}
-      height={20}
+      width={28}
+      height={28}
       unoptimized
-      className="size-5 shrink-0 rounded opacity-60 grayscale"
+      className="block size-7 shrink-0 rounded opacity-60 grayscale"
     />
   );
 }
