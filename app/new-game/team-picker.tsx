@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { ComfortBadge } from "@/components/comfort-badge";
@@ -22,6 +23,21 @@ export function TeamPicker({ roster }: { roster: BalancePlayer[] }) {
   const [chosen, setChosen] = useState<number | null>(null);
   const teamsRef = useRef<HTMLDivElement>(null);
   const suggestionsRef = useRef<HTMLElement>(null);
+  const router = useRouter();
+
+  // Power is usually adjusted on the Players page in another tab, with this
+  // one still open — and a save only refreshes the tab that made it. Fetch
+  // the roster again whenever this tab comes back into view. The selection
+  // is held here by id, so it survives the refresh and simply picks up the
+  // new numbers.
+  useEffect(() => {
+    function onVisible() {
+      if (document.visibilityState === "visible") router.refresh();
+    }
+
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [router]);
 
   // The teams appear below the whole player list, so opening a suggestion
   // can leave them off-screen entirely. Bring them into view.
@@ -59,13 +75,18 @@ export function TeamPicker({ roster }: { roster: BalancePlayer[] }) {
   );
 
   function toggle(id: number) {
-    setSelectedIds((current) =>
-      current.includes(id)
+    setSelectedIds((previous) => {
+      // Someone retired since the last refresh no longer holds a place.
+      const current = previous.filter((other) =>
+        roster.some((player) => player.id === other),
+      );
+
+      return current.includes(id)
         ? current.filter((other) => other !== id)
         : current.length >= PLAYERS_PER_GAME
           ? current
-          : [...current, id],
-    );
+          : [...current, id];
+    });
     setChosen(null);
     setPage(0);
   }
