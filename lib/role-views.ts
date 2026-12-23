@@ -17,13 +17,21 @@ export const ROLE_VIEWS = ["laning", "support", "bot", "mid", "jungle", "top", "
 export type RoleView = (typeof ROLE_VIEWS)[number];
 
 export const ROLE_VIEW_LABELS: Record<RoleView, string> = {
-  laning: "No support",
+  laning: "Off support",
   support: ROLE_LABELS.support,
   top: ROLE_LABELS.top,
   jungle: ROLE_LABELS.jungle,
   mid: ROLE_LABELS.mid,
   bot: ROLE_LABELS.bot,
   all: "All games",
+};
+
+/**
+ * What the picker says beside its icons about the view in use, where the name
+ * alone would not say enough. Anything not listed shows its label.
+ */
+export const ROLE_VIEW_NOTES: Partial<Record<RoleView, string>> = {
+  laning: "Support games not counted",
 };
 
 /** True for a view that is exactly one role, where two teammates never meet. */

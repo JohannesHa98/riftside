@@ -21,6 +21,7 @@ import {
 import {
   ROLE_VIEWS,
   ROLE_VIEW_LABELS,
+  ROLE_VIEW_NOTES,
   isSingleRole,
   type RoleView,
 } from "@/lib/role-views";
@@ -463,7 +464,9 @@ function ViewPicker({
       })}
       {/* The buttons are icons, so the one in use is named in words. */}
       <span className="ml-2 text-xs text-ink-dim">
-        <span className="font-medium text-ink">{ROLE_VIEW_LABELS[value]}</span>
+        <span className="font-medium text-ink">
+          {ROLE_VIEW_NOTES[value] ?? ROLE_VIEW_LABELS[value]}
+        </span>
         {isDefault ? ", where most of their games are" : ""}
       </span>
     </div>
