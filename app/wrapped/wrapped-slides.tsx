@@ -273,7 +273,7 @@ function list(names: string[]): string {
  * champion id; anything not here gets the generic line.
  */
 const BAN_REASONS: Record<number, string> = {
-  145: "Banned every game because of Splurrp. Kai'Sa is the only champion Splurrp is actually good on.",
+  145: "Banned every game as a courtesy to Splurrp, whose champion pool starts and ends with Kai'Sa.",
 };
 
 /** The small line naming the champion behind a slide, and why it is there. */
