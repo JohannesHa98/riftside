@@ -360,8 +360,7 @@ function buildSlides(data: Wrapped, champions: Record<number, string>): Slide[] 
           </Big>
           <Line>on {data.bigNight.label}.</Line>
           <Aside>
-            {data.bigNight.champions} different champions in one night. Fearless did not
-            run out of ideas; you nearly did.
+            {data.bigNight.champions} different champions in one night.
           </Aside>
           {art.night !== null && art.night.kda !== null ? (
             <ArtNote champion={champ(art.night.championId)}>
