@@ -45,7 +45,7 @@ export function MatchSearch({ entries }: { entries: MatchEntry[] }) {
           value={query}
           onChange={setQuery}
           label="Search games"
-          placeholder="Search by player or champion — “esox ahri” needs both"
+          placeholder="Search by player, champion or both"
         />
         {words.length > 0 && matching.length > 0 ? (
           <p className="mt-2 text-xs text-ink-dim">
