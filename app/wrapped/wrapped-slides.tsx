@@ -864,7 +864,7 @@ function awardWords(
     kda: { title: "The Untouchable", line: `a ${v.toFixed(1)} KDA across ${a.games} games.` },
     assists: { title: "The Playmaker", line: `${v.toFixed(1)} assists a game.` },
     damage: { title: "The Damage Dealer", line: `${Math.round(v)} damage to champions a minute.` },
-    farming: { title: "The Farmer", line: `${v.toFixed(1)} CS a minute, support games aside.` },
+    farming: { title: "The Farmer", line: `${v.toFixed(1)} CS a minute.` },
     vision: { title: "The Lighthouse", line: `${v.toFixed(2)} vision score a minute.` },
     survival: { title: "The Survivor", line: `only ${v.toFixed(1)} deaths a game.` },
     participation: { title: "The Omnipresent", line: `in on ${pct(v)} of their team's kills.` },
