@@ -7,6 +7,8 @@ export type SortKey = (typeof SORT_KEYS)[number];
 
 export interface LadderEntry {
   id: number;
+  /** Has a place on the ladder. Everyone else stays below, whatever the sort. */
+  ranked: boolean;
   /**
    * What each column sorts by. Null is a player with nothing to show there —
    * no recorded result, no tracked game — and sorts last either way.
@@ -24,7 +26,7 @@ type Sort = { key: SortKey; descending: boolean } | null;
  * Arrives in ladder order, which is what `null` means here and what the #
  * header goes back to. The rank in that column stays each player's place on
  * the ladder whatever the table is sorted by: it is the ladder's verdict, not
- * a row number.
+ * a row number. Only ranked players are re-sorted; the rest stay below.
  */
 export function LadderTable({ entries }: { entries: LadderEntry[] }) {
   const [sort, setSort] = useState<Sort>(null);
@@ -35,6 +37,12 @@ export function LadderTable({ entries }: { entries: LadderEntry[] }) {
     const { key, descending } = sort;
 
     return [...entries].sort((a, b) => {
+      // Unranked players are not re-sorted: they stay under the ranked ones,
+      // in ladder order, as they are when the table is not sorted at all.
+      // Sorting them in would put a 100% from two games at the top.
+      if (a.ranked !== b.ranked) return a.ranked ? -1 : 1;
+      if (!a.ranked) return 0;
+
       const x = a.values[key];
       const y = b.values[key];
 

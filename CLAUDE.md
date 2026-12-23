@@ -252,7 +252,9 @@ site gets opened for.
      games — being ignored.
    - **Any column re-sorts the ladder**, and `#` puts it back. The
      number in that column stays each player's ladder rank whatever the
-     order, and a player with nothing in a column sorts last either way.
+     order, and a player with nothing in a column sorts last either way. Only
+     ranked players are re-sorted: the unranked stay underneath in ladder
+     order, or a 100% from two games would top the win rate column.
    - **Every name on the page opens that player's spotlight** rather than
      leaving the site. The selection lives in `?player=<name>`, which is how
      a name rendered on the server in its own Suspense boundary reaches the

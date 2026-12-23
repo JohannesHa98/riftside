@@ -64,6 +64,7 @@ async function Table() {
 
           return {
             id: player.playerId,
+            ranked: rank !== null,
             values: {
               name: player.name,
               power: player.power,
