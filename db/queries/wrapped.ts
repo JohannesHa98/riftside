@@ -51,6 +51,23 @@ export interface Wrapped {
   oneTrick: { name: string; championId: number; games: number; of: number } | null;
   feeder: { name: string; deaths: number; championId: number | null } | null;
   sides: { blue: number; red: number };
+  /** The best win rate on a champion, over the ladder's minimum of games. */
+  bestChampion: WrappedChampion | null;
+  /**
+   * A champion to put behind each slide that has no champion of its own,
+   * each picked from the games that slide is about.
+   */
+  art: {
+    intro: number | null;
+    time: number | null;
+    night: number | null;
+    present: number | null;
+    kills: number | null;
+    multikills: number | null;
+    duo: number | null;
+    sides: number | null;
+    outro: number | null;
+  };
 }
 
 function yearIn(date: Date): number {
@@ -91,6 +108,8 @@ export async function wrapped(): Promise<Wrapped | null> {
         name: players.name,
         team: matchPlayers.team,
         winner: matches.winner,
+        playedAt: matches.playedAt,
+        durationSeconds: matches.durationSeconds,
         championId: matchPlayers.championId,
         kills: matchPlayers.kills,
         deaths: matchPlayers.deaths,
@@ -117,11 +136,13 @@ export async function wrapped(): Promise<Wrapped | null> {
     .filter((seconds): seconds is number => seconds !== null && seconds > 0);
 
   const nightOf = new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE });
-  const nights = new Map<string, { games: number; at: Date }>();
+  const nightKey = (playedAt: Date) =>
+    nightOf.format(new Date(playedAt.getTime() - NIGHT_ENDS_HOURS * 3_600_000));
+  const nights = new Map<string, { games: number; at: Date; key: string }>();
   for (const game of games) {
     const shifted = new Date(game.playedAt.getTime() - NIGHT_ENDS_HOURS * 3_600_000);
-    const key = nightOf.format(shifted);
-    const night = nights.get(key) ?? { games: 0, at: shifted };
+    const key = nightKey(game.playedAt);
+    const night = nights.get(key) ?? { games: 0, at: shifted, key };
     night.games += 1;
     nights.set(key, night);
   }
@@ -219,6 +240,88 @@ export async function wrapped(): Promise<Wrapped | null> {
     }
   }
 
+  // --- Art ----------------------------------------------------------------
+
+  const bestChampion =
+    [...byChampion.values()]
+      .filter((champion) => champion.decided >= MIN_RANKED_GAMES)
+      .sort(
+        (a, b) =>
+          b.wins / b.decided - a.wins / a.decided || b.decided - a.decided,
+      )[0] ?? null;
+
+  const longest = [...games]
+    .filter((game) => game.durationSeconds !== null)
+    .sort((a, b) => (b.durationSeconds ?? 0) - (a.durationSeconds ?? 0))[0];
+  const lastGame = [...games].sort(
+    (a, b) => b.playedAt.getTime() - a.playedAt.getTime(),
+  )[0];
+
+  const duoGames =
+    duo === null
+      ? []
+      : rows.filter((row) => {
+          if (!duo.names.includes(row.name)) return false;
+          const partner = duo.names.find((name) => name !== row.name);
+          return rows.some(
+            (other) =>
+              other.matchId === row.matchId &&
+              other.team === row.team &&
+              other.name === partner,
+          );
+        });
+
+  const winningSide = games.filter((g) => g.winner === "blue").length >=
+    games.filter((g) => g.winner === "red").length
+    ? "blue"
+    : "red";
+
+  // Some slides are about a particular champion and must show it: the
+  // champion of the year, the most banned, the one-trick, the feeder's pick,
+  // the biggest game, the penta. The rest only want a fitting one, so they
+  // take their first choice not already on another slide — the deck should
+  // not show the same art twice.
+  const used = new Set<number>(
+    [
+      championOfYear?.championId,
+      banCounts[0]?.[0],
+      oneTrick?.championId,
+      feeder?.championId,
+      biggestGame?.championId,
+      multi.artChampionId,
+      bestChampion?.championId,
+    ].filter((id): id is number => typeof id === "number" && id > 0),
+  );
+
+  const fresh = (choices: number[]): number | null => {
+    const pick = choices.find((id) => !used.has(id)) ?? choices[0] ?? null;
+    if (pick !== null) used.add(pick);
+    return pick;
+  };
+
+  const art: Wrapped["art"] = {
+    intro: bestChampion?.championId ?? null,
+    time: longest === undefined ? null : fresh(standouts(rows.filter((row) => row.matchId === longest.id))),
+    night:
+      busiest === undefined
+        ? null
+        : fresh(picksByCount(rows.filter((row) => nightKey(row.playedAt) === busiest.key))),
+    present:
+      everPresent[0] === undefined
+        ? null
+        : fresh(picksByCount(rows.filter((row) => row.name === everPresent[0].name))),
+    kills: biggestGame?.championId ?? null,
+    multikills: multi.artChampionId,
+    duo: fresh(picksByCount(duoGames)),
+    sides: fresh(
+      picksByCount(rows.filter((row) => row.team === winningSide && row.winner === winningSide)),
+    ),
+    outro:
+      lastGame === undefined
+        ? null
+        : fresh(standouts(rows.filter((row) => row.matchId === lastGame.id))),
+  };
+
   return {
     year,
     games: games.length,
@@ -244,7 +347,7 @@ export async function wrapped(): Promise<Wrapped | null> {
       banCounts.length === 0 ? null : { championId: banCounts[0][0], bans: banCounts[0][1] },
     kills,
     biggestGame,
-    multikills: multi,
+    multikills: { pentas: multi.pentas, quadras: multi.quadras, pentaNames: multi.pentaNames },
     duo,
     oneTrick,
     feeder,
@@ -252,7 +355,39 @@ export async function wrapped(): Promise<Wrapped | null> {
       blue: games.filter((game) => game.winner === "blue").length,
       red: games.filter((game) => game.winner === "red").length,
     },
+    bestChampion,
+    art,
   };
+}
+
+/** How good a game was: kills in full, assists at half, deaths taken off. */
+function score(row: { kills: number | null; deaths: number | null; assists: number | null }) {
+  return (row.kills ?? 0) + (row.assists ?? 0) / 2 - (row.deaths ?? 0);
+}
+
+/** Champions picked in some games, most often first. */
+function picksByCount(rows: Array<{ championId: number | null }>): number[] {
+  const counts = count(
+    rows
+      .map((row) => row.championId)
+      .filter((id): id is number => id !== null && id > 0),
+  );
+  return [...counts].sort((a, b) => b[1] - a[1] || a[0] - b[0]).map(([id]) => id);
+}
+
+/** Champions in some games, the best-played game's first. */
+function standouts(
+  rows: Array<{
+    championId: number | null;
+    kills: number | null;
+    deaths: number | null;
+    assists: number | null;
+  }>,
+): number[] {
+  return rows
+    .filter((row) => row.kills !== null && row.championId !== null && row.championId > 0)
+    .sort((a, b) => score(b) - score(a))
+    .map((row) => row.championId!);
 }
 
 function count<T>(items: T[]): Map<T, number> {
@@ -306,12 +441,24 @@ function bestDuo(
  * Quadras and pentas for the year, read out of the archived client response
  * the same way `multikills.ts` does, since there are no columns for them.
  */
-async function yearMultikills(year: number): Promise<Wrapped["multikills"]> {
-  const result = await db.execute<{ name: string | null; quadras: number; pentas: number }>(sql`
+async function yearMultikills(
+  year: number,
+): Promise<Wrapped["multikills"] & { artChampionId: number | null }> {
+  const result = await db.execute<{
+    name: string | null;
+    quadras: number;
+    pentas: number;
+    penta_champion: number | null;
+    quadra_champion: number | null;
+  }>(sql`
     select
       p.name,
       sum((part->'stats'->>'quadraKills')::int)::int as quadras,
-      sum((part->'stats'->>'pentaKills')::int)::int as pentas
+      sum((part->'stats'->>'pentaKills')::int)::int as pentas,
+      (array_agg((part->>'championId')::int order by m.played_at)
+        filter (where (part->'stats'->>'pentaKills')::int > 0))[1] as penta_champion,
+      (array_agg((part->>'championId')::int order by m.played_at)
+        filter (where (part->'stats'->>'quadraKills')::int > 0))[1] as quadra_champion
     from matches m
     cross join lateral jsonb_array_elements(m.raw_payload->'participants') as part
     cross join lateral (
@@ -330,12 +477,22 @@ async function yearMultikills(year: number): Promise<Wrapped["multikills"]> {
   let pentas = 0;
   let quadras = 0;
   const pentaNames: string[] = [];
+  // Whichever champion a penta was on, or failing that a quadra.
+  let pentaChampion: number | null = null;
+  let quadraChampion: number | null = null;
 
   for (const row of result.rows) {
     pentas += row.pentas;
     quadras += row.quadras;
     if (row.name !== null && row.pentas > 0) pentaNames.push(row.name);
+    pentaChampion ??= row.penta_champion;
+    quadraChampion ??= row.quadra_champion;
   }
 
-  return { pentas, quadras, pentaNames: pentaNames.sort((a, b) => a.localeCompare(b)) };
+  return {
+    pentas,
+    quadras,
+    pentaNames: pentaNames.sort((a, b) => a.localeCompare(b)),
+    artChampionId: pentaChampion ?? quadraChampion,
+  };
 }

@@ -273,8 +273,9 @@ site gets opened for.
    played, the biggest night, champion of the year, pentas, the best duo and
    so on (`db/queries/wrapped.ts`). Years and nights are taken in Stockholm
    time, and a night runs until 06:00 so a game after midnight belongs to the
-   evening it was part of. The champion slides put splash art behind white
-   text on a shade, the one place that does not follow the theme tokens.
+   evening it was part of. Every slide puts a champion behind it, picked from
+   the games the slide is about and never the same art twice, with white
+   text on a shade: the one place that does not follow the theme tokens.
 
 ## Planned later (do not build yet, but do not design it out)
 

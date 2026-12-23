@@ -57,6 +57,21 @@ export function WrappedSlides({
         }`}
       >
         <Backdrop slide={slide} />
+        {/*
+          The next slide's art, loaded out of sight so it is ready by the
+          time it is shown rather than fading in late.
+        */}
+        {slides[index + 1]?.splash !== undefined ? (
+          <Image
+            src={splashUrl(slides[index + 1].splash!)}
+            alt=""
+            width={1}
+            height={1}
+            unoptimized
+            aria-hidden
+            className="pointer-events-none absolute size-px opacity-0"
+          />
+        ) : null}
 
         {/* Progress, one segment per slide, as in a story. */}
         <div className="absolute inset-x-0 top-0 z-10 flex gap-1 p-3" aria-hidden>
@@ -118,6 +133,10 @@ export function WrappedSlides({
   );
 }
 
+function splashUrl(championId: number): string {
+  return `https://cdn.communitydragon.org/latest/champion/${championId}/splash-art/centered`;
+}
+
 /** A soft glow in the slide's colour, or the champion's art under a shade. */
 function Backdrop({ slide }: { slide: Slide }) {
   if (slide.splash !== undefined) {
@@ -125,7 +144,7 @@ function Backdrop({ slide }: { slide: Slide }) {
       <>
         <Image
           key={slide.splash}
-          src={`https://cdn.communitydragon.org/latest/champion/${slide.splash}/splash-art/centered`}
+          src={splashUrl(slide.splash)}
           alt=""
           fill
           unoptimized
@@ -253,9 +272,12 @@ function buildSlides(data: Wrapped, champions: Record<number, string>): Slide[] 
   const champ = (id: number | null) =>
     id === null || id <= 0 ? "someone" : (champions[id] ?? `champion #${id}`);
   const slides: Slide[] = [];
+  // Null when a slide has nothing to show, so it falls back to its colour.
+  const art = (id: number | null) => (id !== null && id > 0 ? id : undefined);
 
   slides.push({
     key: "intro",
+    splash: art(data.art.intro),
     tone: "gold",
     body: (
       <>
@@ -264,7 +286,12 @@ function buildSlides(data: Wrapped, champions: Record<number, string>): Slide[] 
         <Line>
           {plural(data.games, "game")}. {plural(data.players, "player")}. One Rift.
         </Line>
-        <Aside>Tap the card or press → to start.</Aside>
+        <Aside>
+          {data.bestChampion !== null
+            ? `Behind this: ${champ(data.bestChampion.championId)}, the year's winningest champion at ${percent(data.bestChampion.wins, data.bestChampion.decided)}%. `
+            : ""}
+          Tap the card or press → to start.
+        </Aside>
       </>
     ),
   });
@@ -273,6 +300,7 @@ function buildSlides(data: Wrapped, champions: Record<number, string>): Slide[] 
     const hours = Math.round(data.totalSeconds / 3600);
     slides.push({
       key: "time",
+      splash: art(data.art.time),
       tone: "blue",
       body: (
         <>
@@ -295,6 +323,7 @@ function buildSlides(data: Wrapped, champions: Record<number, string>): Slide[] 
   if (data.bigNight !== null && data.bigNight.games > 1) {
     slides.push({
       key: "night",
+      splash: art(data.art.night),
       tone: "red",
       body: (
         <>
@@ -313,6 +342,7 @@ function buildSlides(data: Wrapped, champions: Record<number, string>): Slide[] 
   if (top !== undefined) {
     slides.push({
       key: "present",
+      splash: art(data.art.present),
       tone: "gold",
       body: (
         <>
@@ -369,6 +399,7 @@ function buildSlides(data: Wrapped, champions: Record<number, string>): Slide[] 
     const b = data.biggestGame;
     slides.push({
       key: "kills",
+      splash: art(data.art.kills),
       tone: "blue",
       body: (
         <>
@@ -392,6 +423,7 @@ function buildSlides(data: Wrapped, champions: Record<number, string>): Slide[] 
   if (m.pentas > 0 || m.quadras > 0) {
     slides.push({
       key: "multikills",
+      splash: art(data.art.multikills),
       tone: "gold",
       body:
         m.pentas > 0 ? (
@@ -416,6 +448,7 @@ function buildSlides(data: Wrapped, champions: Record<number, string>): Slide[] 
     const d = data.duo;
     slides.push({
       key: "duo",
+      splash: art(data.art.duo),
       tone: "blue",
       body: (
         <>
@@ -475,6 +508,7 @@ function buildSlides(data: Wrapped, champions: Record<number, string>): Slide[] 
     const { blue, red } = data.sides;
     slides.push({
       key: "sides",
+      splash: art(data.art.sides),
       tone: blue >= red ? "blue" : "red",
       body: (
         <>
@@ -496,6 +530,7 @@ function buildSlides(data: Wrapped, champions: Record<number, string>): Slide[] 
 
   slides.push({
     key: "outro",
+    splash: art(data.art.outro),
     tone: "gold",
     body: (
       <>
