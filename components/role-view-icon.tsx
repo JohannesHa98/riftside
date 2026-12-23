@@ -1,71 +1,77 @@
-import type { ReactNode } from "react";
+import type { CSSProperties } from "react";
 
 import type { RoleView } from "@/lib/role-views";
 
 /**
- * A small glyph per role view, drawn here rather than fetched so it takes the
- * text colour — gold when selected, dim otherwise, in either theme.
+ * Riot's own position icons, from Community Dragon's mirror of the client.
  *
- * The lanes are a minimap: a faint square with the lane's path lit. Jungle is
- * a leaf, support a shield, and the view without support is that shield
- * struck through. All games has no glyph: the picker writes it as a word.
+ * Used as a mask rather than an image, so the shape is Riot's and the colour
+ * is ours: it takes the text colour, gold when selected and dim otherwise, in
+ * either theme. That works because the mirror sends
+ * `Access-Control-Allow-Origin: *`, which a cross-origin mask needs, and the
+ * host is named in the img-src of the security policy in next.config.ts.
+ *
+ * The client's Fill icon stands for All games, and the view without support
+ * is the support icon struck through — there is no Riot icon for that.
  */
+const ICON_BASE =
+  "https://raw.communitydragon.org/latest/plugins/rcp-fe-lol-clash/global/default/assets/images/position-selector/positions";
+
+const ICON_FILE: Record<RoleView, string> = {
+  top: "top",
+  jungle: "jungle",
+  mid: "middle",
+  bot: "bottom",
+  support: "utility",
+  laning: "utility",
+  all: "fill",
+};
+
+function maskOf(file: string): CSSProperties {
+  const image = `url("${ICON_BASE}/icon-position-${file}.png")`;
+  return {
+    maskImage: image,
+    WebkitMaskImage: image,
+    maskSize: "contain",
+    WebkitMaskSize: "contain",
+    maskRepeat: "no-repeat",
+    WebkitMaskRepeat: "no-repeat",
+    maskPosition: "center",
+    WebkitMaskPosition: "center",
+  };
+}
+
 export function RoleViewIcon({
   view,
   className = "size-4",
 }: {
-  view: Exclude<RoleView, "all">;
+  view: RoleView;
   className?: string;
 }) {
+  if (view !== "laning") {
+    return (
+      <span
+        aria-hidden
+        style={maskOf(ICON_FILE[view])}
+        className={`block shrink-0 bg-current ${className}`}
+      />
+    );
+  }
+
   return (
-    <svg
-      viewBox="0 0 16 16"
-      aria-hidden
-      className={`${className} shrink-0 fill-none stroke-current`}
-      strokeWidth={1.75}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      {GLYPHS[view]}
-    </svg>
+    <span aria-hidden className={`relative block shrink-0 ${className}`}>
+      <span
+        style={maskOf(ICON_FILE.laning)}
+        className="absolute inset-0 bg-current opacity-60"
+      />
+      <svg
+        viewBox="0 0 16 16"
+        className="absolute inset-0 size-full fill-none stroke-current"
+        strokeWidth={1.75}
+        strokeLinecap="round"
+      >
+        <path d="M2 2l12 12" />
+      </svg>
+    </span>
   );
 }
-
-/** The minimap behind a lane, faint so the lane reads first. */
-const map = <rect x="2.5" y="2.5" width="11" height="11" rx="1.5" opacity={0.35} />;
-
-const shield = <path d="M8 2.25 13 4v4c0 3-2.1 5-5 5.75C5.1 13 3 11 3 8V4Z" />;
-
-const GLYPHS: Record<Exclude<RoleView, "all">, ReactNode> = {
-  top: (
-    <>
-      {map}
-      <path d="M3 13V3h10" />
-    </>
-  ),
-  mid: (
-    <>
-      {map}
-      <path d="M3.5 12.5l9-9" />
-    </>
-  ),
-  bot: (
-    <>
-      {map}
-      <path d="M3 13h10V3" />
-    </>
-  ),
-  jungle: (
-    <>
-      <path d="M8 2.5c3.2 2.6 4.5 5.2 4.5 7.2A4.5 4.5 0 0 1 3.5 9.7c0-2 1.3-4.6 4.5-7.2Z" />
-      <path d="M8 6.5v7" />
-    </>
-  ),
-  support: shield,
-  laning: (
-    <>
-      <g opacity={0.6}>{shield}</g>
-      <path d="M2.5 2.5l11 11" />
-    </>
-  ),
-};

@@ -100,7 +100,8 @@ every response. Two things follow from it:
 - **Anything loaded from a new host has to be named there.** A font from
   Google, an image CDN, an analytics script — the browser will block it
   silently and the page will simply look wrong. `img-src` already names
-  Community Dragon for the champion portraits.
+  Community Dragon: `cdn.` for the champion portraits, `raw.` for the Riot
+  role icons on the spotlight.
 - **Scripts and styles allow `unsafe-inline`**, because Next inlines its own
   bootstrap and the theme script runs before React to stop a white flash. A
   nonce would close that, but a nonce is per request, which makes every page
@@ -172,7 +173,7 @@ and to the spotlight's farming axis.
 
 **The spotlight and head to head are read one role view at a time** — No
 support, Support, each single role, or All games (`lib/role-views.ts`), picked
-with icons drawn in `components/role-view-icon.tsx`. Every
+with Riot's own role icons (`components/role-view-icon.tsx`). Every
 figure in a view, win rate and champions included, is taken over that view's
 games only, and scaled against the same games from everyone else. A player
 opens on Support if it is their most-played role, otherwise No support, and a

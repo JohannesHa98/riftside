@@ -455,13 +455,9 @@ function ViewPicker({
               active
                 ? "border-gold/60 bg-gold/10 text-gold"
                 : "border-line text-ink-dim hover:border-ink-dim/50 hover:text-ink"
-            } ${view === "all" ? "ml-2 px-2.5 text-xs font-medium" : "w-8"}`}
+            } w-8 ${view === "all" ? "ml-2" : ""}`}
           >
-            {/*
-              All games is a word, not a glyph: at this size a whole lit map
-              and the mid lane's diagonal look like the same picture.
-            */}
-            {view === "all" ? "All" : <RoleViewIcon view={view} />}
+            <RoleViewIcon view={view} />
           </button>
         );
       })}

@@ -23,8 +23,9 @@ const contentSecurityPolicy = [
   // Turbopack serves modules through eval while developing.
   `script-src 'self' 'unsafe-inline'${inDevelopment ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
-  // Champion portraits come straight from Community Dragon.
-  "img-src 'self' data: https://cdn.communitydragon.org",
+  // Champion portraits come straight from Community Dragon, and Riot
+  // role icons from its raw mirror of the client, used as CSS masks.
+  "img-src 'self' data: https://cdn.communitydragon.org https://raw.communitydragon.org",
   "font-src 'self' data:",
   // The dev server's hot reload talks over a websocket.
   `connect-src 'self'${inDevelopment ? " ws: wss:" : ""}`,
