@@ -32,13 +32,18 @@ describe("inView", () => {
 
 describe("defaultView", () => {
   it("opens a mostly-support player on support", () => {
-    expect(defaultView(6, 4)).toBe("support");
+    expect(defaultView({ support: 6, mid: 4 })).toBe("support");
   });
 
-  it("opens everyone else, an even split included, off support", () => {
-    expect(defaultView(5, 5)).toBe("laning");
-    expect(defaultView(0, 0)).toBe("laning");
-    expect(defaultView(1, 9)).toBe("laning");
+  it("goes by the most-played role, not support against everything else", () => {
+    // Two of five on support, the rest spread out: support is their role.
+    expect(defaultView({ support: 2, top: 1, mid: 1, bot: 1 })).toBe("support");
+  });
+
+  it("opens everyone else off support, a tie with another role included", () => {
+    expect(defaultView({ support: 5, jungle: 5 })).toBe("laning");
+    expect(defaultView({ support: 4, top: 9, mid: 2 })).toBe("laning");
+    expect(defaultView({})).toBe("laning");
   });
 });
 

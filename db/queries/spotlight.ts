@@ -256,18 +256,17 @@ export async function spotlight(): Promise<Spotlight> {
   }));
 
   // Where each player's games are, which decides the view they open on.
-  const split = new Map<number, { support: number; other: number }>();
+  const gamesByRole = new Map<number, Partial<Record<Role, number>>>();
   for (const row of played) {
     if (row.playerId === null || row.role === null) continue;
-    const counts = split.get(row.playerId) ?? { support: 0, other: 0 };
-    if (row.role === "support") counts.support += 1;
-    else counts.other += 1;
-    split.set(row.playerId, counts);
+    const counts = gamesByRole.get(row.playerId) ?? {};
+    counts[row.role] = (counts[row.role] ?? 0) + 1;
+    gamesByRole.set(row.playerId, counts);
   }
 
   const defaults: Record<number, RoleView> = {};
-  for (const [playerId, counts] of split) {
-    defaults[playerId] = defaultView(counts.support, counts.other);
+  for (const [playerId, counts] of gamesByRole) {
+    defaults[playerId] = defaultView(counts);
   }
 
   const views = Object.fromEntries(

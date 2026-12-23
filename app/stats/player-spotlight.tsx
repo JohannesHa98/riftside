@@ -87,13 +87,17 @@ export function PlayerSpotlight({
     setPicked(null);
   }
 
-  // Null until someone picks a view: until then each player opens on their
-  // own, so a support is not first shown as the laner they rarely are. Once
-  // picked it holds across players, which is what comparing mids needs.
-  const [chosenView, setChosenView] = useState<RoleView | null>(null);
-
   // Already sorted by ladder position, so the first is the player on top.
   const selectedId = picked ?? fromUrl ?? everyone[0]?.playerId ?? null;
+
+  // A picked view belongs to the player it was picked for. Moving to someone
+  // else opens them on their own default, so a support is never first shown
+  // as the laner they rarely are just because the last player was read that
+  // way. Changing who they are compared with keeps it.
+  const [chosen, setChosen] = useState<{ playerId: number; view: RoleView } | null>(
+    null,
+  );
+  const chosenView = chosen !== null && chosen.playerId === selectedId ? chosen.view : null;
   const roleView: RoleView =
     chosenView ?? (selectedId === null ? "laning" : (defaults[selectedId] ?? "laning"));
 
@@ -242,7 +246,7 @@ export function PlayerSpotlight({
         */}
         <ViewPicker
           value={roleView}
-          onChange={setChosenView}
+          onChange={(picked) => setChosen({ playerId: player.playerId, view: picked })}
           isDefault={chosenView === null}
         />
 

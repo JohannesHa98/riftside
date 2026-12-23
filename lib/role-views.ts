@@ -45,10 +45,19 @@ export function inView(view: RoleView, role: Role | null): boolean {
 }
 
 /**
- * The view someone is opened on: wherever most of their games are. Someone
- * with more games on support than off it is read as a support, which is the
- * same line the spotlight drew before it had views.
+ * The view someone is opened on: Support when it is the role they play most,
+ * the off-support view otherwise.
+ *
+ * Measured against each other role on its own, not against every other game
+ * put together. Someone on support in two games of five, with the rest spread
+ * over three roles, is a support who sometimes fills — not a laner.
  */
-export function defaultView(supportGames: number, otherGames: number): RoleView {
-  return supportGames > otherGames ? "support" : "laning";
+export function defaultView(gamesByRole: Partial<Record<Role, number>>): RoleView {
+  const support = gamesByRole.support ?? 0;
+  const busiestOther = Math.max(
+    0,
+    ...ROLES.filter((role) => role !== "support").map((role) => gamesByRole[role] ?? 0),
+  );
+
+  return support > busiestOther ? "support" : "laning";
 }
