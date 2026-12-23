@@ -168,9 +168,17 @@ needing it has to load every participant of a game, linked or not.
 **CS never counts a game played on support.** A support finishes on a fraction
 of a laner's CS by design, so including those games would say nothing about
 farming and would punish whoever filled. This applies to the Best farmer card
-and to the spotlight's farming axis. For the same reason the spotlight shows
-**vision instead of farming** to anyone with more support games than other
-games — `vision_score` is stored per participant for exactly that.
+and to the spotlight's farming axis.
+
+**The spotlight and head to head are read one role view at a time** — Off
+support, Support, each single role, or All games (`lib/role-views.ts`). Every
+figure in a view, win rate and champions included, is taken over that view's
+games only, and scaled against the same games from everyone else. A player
+opens on Support if most of their games are there, otherwise Off support. The
+Support view draws **vision instead of farming**, as does All games for
+someone with more support games than others — `vision_score` is stored per
+participant for exactly that. A head to head counts a game only when both
+played inside the view, so on one role "against" is the lane matchup.
 
 `client_lane` / `client_role` are the client's own guess and are **not** used
 for this. They are derived from movement and a real in-house game of ours came
@@ -251,10 +259,11 @@ site gets opened for.
      on one chart, and the figures facing each other. An axis the two are not
      measured on the same way — farming against vision — is dropped rather
      than compared, leaving a five-sided chart.
-   - **The chart is scaled, and its figures placed, against the players the
-     ladder ranks.** Both, or the shape reaches the outer ring while the
-     figure under it says second, because a 100% win rate from two games
-     outplaced an 81% from ten.
+   - **The chart is scaled, and its figures placed, against the players who
+     qualify in the view** — the ladder's bar of games with a result, taken
+     over the games the view counts (`qualified`). Both, or the shape reaches
+     the outer ring while the figure under it says second, because a 100% win
+     rate from two games outplaced an 81% from ten.
 
 ## Planned later (do not build yet, but do not design it out)
 

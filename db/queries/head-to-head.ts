@@ -2,8 +2,13 @@
 
 import { eq } from "drizzle-orm";
 
+import { ROLE_VIEWS, inView, type RoleView } from "@/lib/role-views";
+import { type Team } from "@/lib/types";
+
 import { db } from "../index";
 import { matchPlayers, matches } from "../schema";
+
+import { roleClues, rolesByParticipant } from "./shared";
 
 export interface PairRecord {
   /** Games on opposite sides, and how many the *first* of the pair won. */
@@ -21,6 +26,14 @@ export interface PairRecord {
  * place that ordering is decided.
  */
 export type PairRecords = Record<string, PairRecord>;
+
+/**
+ * The same, once per role view. A game counts towards a pair in a view only
+ * when both of them played inside it, so on a single role "against" is how
+ * they have done as each other's lane opponent — and "together" is always
+ * empty, since teammates never share a role.
+ */
+export type PairRecordsByView = Record<RoleView, PairRecords>;
 
 export function pairKey(a: number, b: number): string {
   return a < b ? `${a}:${b}` : `${b}:${a}`;
@@ -47,17 +60,39 @@ function blank(): PairRecord {
  * Only games with a recorded winner count. A record of "3-0" that quietly
  * included two unfinished games would be worse than no record at all.
  */
-export async function pairRecords(): Promise<PairRecords> {
-  const rows = await db
-    .select({
-      matchId: matchPlayers.matchId,
-      playerId: matchPlayers.playerId,
-      team: matchPlayers.team,
-      winner: matches.winner,
-    })
-    .from(matchPlayers)
-    .innerJoin(matches, eq(matches.id, matchPlayers.matchId));
+export async function pairRecords(): Promise<PairRecordsByView> {
+  const [rows, clues] = await Promise.all([
+    db
+      .select({
+        id: matchPlayers.id,
+        matchId: matchPlayers.matchId,
+        playerId: matchPlayers.playerId,
+        team: matchPlayers.team,
+        winner: matches.winner,
+      })
+      .from(matchPlayers)
+      .innerJoin(matches, eq(matches.id, matchPlayers.matchId)),
+    roleClues(),
+  ]);
 
+  const roles = rolesByParticipant(clues);
+
+  return Object.fromEntries(
+    ROLE_VIEWS.map((view) => [
+      view,
+      tally(rows.filter((row) => inView(view, roles.get(row.id) ?? null))),
+    ]),
+  ) as PairRecordsByView;
+}
+
+function tally(
+  rows: Array<{
+    matchId: number;
+    playerId: number | null;
+    team: Team;
+    winner: Team | null;
+  }>,
+): PairRecords {
   const rosters = new Map<number, typeof rows>();
   for (const row of rows) {
     if (row.playerId === null || row.winner === null) continue;

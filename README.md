@@ -30,16 +30,18 @@ flattering themselves with a 100% from one win.
 
 **One player against everyone else.** The gold shape is the player, the dashed
 one is the group's average, and each axis carries the figure and where it
-places among everyone measured the same way. Someone who mostly plays support
-gets Vision in place of Farming, because CS says nothing about how they
-played.
+places among everyone measured the same way. It is read one role at a time —
+Off support, Support, any single role, or all games — so a support's games are
+never averaged in with their laning, and the Support view draws Vision in
+place of Farming, because CS says nothing about how a support played.
 
 ![The player spotlight, with a six-axis radar chart](docs/spotlight.png)
 
 **Two players against each other.** Pick a second and the panel becomes a head
 to head: how they have done against each other, how they have done as
 teammates, both shapes on one chart, and the figures facing each other with
-whoever leads each row picked out. Where the two are not measured the same way
+whoever leads each row picked out. Pick a role and the record becomes how they
+have done as each other's lane opponent. Where the two are not measured the same way
 — a support's vision against a laner's CS — that axis is dropped rather than
 compared, leaving a five-sided chart.
 
@@ -111,9 +113,10 @@ months earlier.
 
 **The stats know what a support is.** CS is not counted for a game played on
 support, because a support finishes on a fraction of a laner's CS by design and
-counting those games quietly punished whoever filled. Someone who supports more
-often than not gets a Vision axis on their radar in place of Farming, scaled
-against the other supports rather than against laners' CS.
+counting those games quietly punished whoever filled. The spotlight goes
+further and keeps support games apart altogether: every figure is taken over
+one role view and scaled against the same games from everyone else, and the
+Support view swaps Farming for Vision.
 
 **The radar changes type with its job.** Against the group it is an *emphasis*
 chart: the player is the subject in the accent colour and the average is

@@ -5,6 +5,9 @@ import { eq } from "drizzle-orm";
 import { db } from "../index";
 import { matchPlayers, matches, players } from "../schema";
 
+import { ROLE_VIEWS, defaultView, inView, type RoleView } from "@/lib/role-views";
+import { type Role } from "@/lib/types";
+
 import { MIN_RANKED_GAMES, isRanked, playerStats } from "./ladder";
 import { rolesByParticipant } from "./shared";
 
@@ -79,6 +82,12 @@ export interface PlayerProfile {
   power: number;
   /** Ladder position, or null when they have too few games to rank. */
   rank: number | null;
+  /**
+   * Enough games with a result in this view to be measured against — the
+   * ladder's own bar, applied to the games the view counts. The chart is
+   * scaled against these players and figures are placed among them.
+   */
+  qualified: boolean;
   games: number;
   decided: number;
   wins: number;
@@ -97,7 +106,8 @@ export interface PlayerProfile {
   killParticipation: number | null;
   /**
    * The axes this player's shape is drawn on - `SPOTLIGHT_AXES`, except that
-   * someone who supports more often than not has farming replaced by vision.
+   * the support view draws vision in place of farming, as does All games for
+   * someone who supports more often than not.
    */
   axes: SpotlightAxis[];
   /** Raw value per axis, in `axes` order. */
@@ -106,10 +116,17 @@ export interface PlayerProfile {
   radar: number[];
 }
 
-export interface Spotlight {
+export interface SpotlightView {
+  /** Everyone who has played at all, including those with no game here. */
   players: PlayerProfile[];
   /** The group's shape, for the player to be read against. */
   average: number[];
+}
+
+export interface Spotlight {
+  views: Record<RoleView, SpotlightView>;
+  /** The view each player opens on, by player id: where most of their games are. */
+  defaults: Record<number, RoleView>;
 }
 
 /**
@@ -169,30 +186,40 @@ function scaleAgainst(
   };
 }
 
+/** Every game each of our players has played, with what the profile needs. */
+function spotlightRows() {
+  return db
+    .select({
+      id: matchPlayers.id,
+      playerId: matchPlayers.playerId,
+      matchId: matchPlayers.matchId,
+      name: players.name,
+      riotId: players.riotId,
+      power: players.power,
+      team: matchPlayers.team,
+      winner: matches.winner,
+      durationSeconds: matches.durationSeconds,
+      championId: matchPlayers.championId,
+      kills: matchPlayers.kills,
+      deaths: matchPlayers.deaths,
+      assists: matchPlayers.assists,
+      cs: matchPlayers.cs,
+      damage: matchPlayers.damage,
+      visionScore: matchPlayers.visionScore,
+    })
+    .from(matchPlayers)
+    .innerJoin(players, eq(players.id, matchPlayers.playerId))
+    .innerJoin(matches, eq(matches.id, matchPlayers.matchId));
+}
+
+type PlayedRow = Awaited<ReturnType<typeof spotlightRows>>[number] & {
+  /** What they played, worked out by `lib/roles.ts`. */
+  role: Role | null;
+};
+
 export async function spotlight(): Promise<Spotlight> {
   const [rows, ladder, sides] = await Promise.all([
-    db
-      .select({
-        id: matchPlayers.id,
-        playerId: matchPlayers.playerId,
-        matchId: matchPlayers.matchId,
-        name: players.name,
-        riotId: players.riotId,
-        power: players.power,
-        team: matchPlayers.team,
-        winner: matches.winner,
-        durationSeconds: matches.durationSeconds,
-        championId: matchPlayers.championId,
-        kills: matchPlayers.kills,
-        deaths: matchPlayers.deaths,
-        assists: matchPlayers.assists,
-        cs: matchPlayers.cs,
-        damage: matchPlayers.damage,
-        visionScore: matchPlayers.visionScore,
-      })
-      .from(matchPlayers)
-      .innerJoin(players, eq(players.id, matchPlayers.playerId))
-      .innerJoin(matches, eq(matches.id, matchPlayers.matchId)),
+    spotlightRows(),
     playerStats(),
     // Every participant, linked or not, so a team's kills are not
     // undercounted by someone who is not on the roster - and so a role can be
@@ -223,6 +250,46 @@ export async function spotlight(): Promise<Spotlight> {
     if (isRanked(entry)) rankByPlayer.set(entry.playerId, ++position);
   }
 
+  const played: PlayedRow[] = rows.map((row) => ({
+    ...row,
+    role: roles.get(row.id) ?? null,
+  }));
+
+  // Where each player's games are, which decides the view they open on.
+  const split = new Map<number, { support: number; other: number }>();
+  for (const row of played) {
+    if (row.playerId === null || row.role === null) continue;
+    const counts = split.get(row.playerId) ?? { support: 0, other: 0 };
+    if (row.role === "support") counts.support += 1;
+    else counts.other += 1;
+    split.set(row.playerId, counts);
+  }
+
+  const defaults: Record<number, RoleView> = {};
+  for (const [playerId, counts] of split) {
+    defaults[playerId] = defaultView(counts.support, counts.other);
+  }
+
+  const views = Object.fromEntries(
+    ROLE_VIEWS.map((view) => [view, buildView(view, played, teamKills, rankByPlayer)]),
+  ) as Record<RoleView, SpotlightView>;
+
+  return { views, defaults };
+}
+
+/**
+ * Every player's profile over the games one view counts.
+ *
+ * Everyone who has played at all gets a profile in every view, an empty one
+ * if they have never played that role, so the panel can say so rather than
+ * lose track of who is selected.
+ */
+function buildView(
+  view: RoleView,
+  rows: PlayedRow[],
+  teamKills: Map<string, number>,
+  rankByPlayer: Map<number, number>,
+): SpotlightView {
   interface Running {
     profile: PlayerProfile;
     minutes: number;
@@ -254,6 +321,7 @@ export async function spotlight(): Promise<Spotlight> {
           riotId: row.riotId,
           power: row.power,
           rank: rankByPlayer.get(row.playerId) ?? null,
+          qualified: false,
           games: 0,
           decided: 0,
           wins: 0,
@@ -284,6 +352,9 @@ export async function spotlight(): Promise<Spotlight> {
       running.set(row.playerId, entry);
     }
 
+    // The profile exists either way; only the view's own games count in it.
+    if (!inView(view, row.role)) continue;
+
     const p = entry.profile;
     p.games += 1;
     if (row.winner !== null) {
@@ -303,7 +374,7 @@ export async function spotlight(): Promise<Spotlight> {
 
       // CS is only counted off support. A support is not farming, so those
       // games would drag the number down without saying anything about it.
-      if (roles.get(row.id) === "support") {
+      if (row.role === "support") {
         entry.supportGames += 1;
       } else {
         entry.cs += row.cs ?? 0;
@@ -352,6 +423,8 @@ export async function spotlight(): Promise<Spotlight> {
     const perMinute = (total: number) =>
       totals.minutes === 0 ? 0 : total / totals.minutes;
 
+    profile.qualified = profile.decided >= MIN_RANKED_GAMES;
+
     profile.killParticipation =
       totals.shareGames === 0 ? null : totals.shareTotal / totals.shareGames;
 
@@ -374,10 +447,13 @@ export async function spotlight(): Promise<Spotlight> {
           b.games - a.games || winRate(b) - winRate(a) || a.championId - b.championId,
       );
 
-    // More games on support than off it, and vision to show for them: the
-    // farming slot becomes a vision slot, for this player alone.
+    // Vision takes the farming slot on the support view, where there is no
+    // farming to measure. All games keeps the old rule: more games on
+    // support than off it, and vision to show for them. Every other view
+    // has no support games in it at all.
     const supports =
-      totals.supportGames * 2 > totals.tracked && totals.visionMinutes > 0;
+      view === "support" ||
+      (view === "all" && totals.supportGames * 2 > totals.tracked && totals.visionMinutes > 0);
 
     if (supports) {
       profile.axes = SPOTLIGHT_AXES.map((axis, index) =>
@@ -399,33 +475,35 @@ export async function spotlight(): Promise<Spotlight> {
       profile.decided === 0 ? 0 : profile.wins / profile.decided,
     ];
 
-    return { profile, tracked: totals.tracked };
+    return profile;
   });
 
-  // Scale against players with enough games, so one stray result cannot
-  // stretch an axis and flatten everyone else against it.
-  const scalers = profiles.filter((entry) => entry.tracked >= MIN_RANKED_GAMES);
-  const basis = scalers.length > 0 ? scalers : profiles;
+  // Scale against the players who qualify in this view, so one stray result
+  // cannot stretch an axis and flatten everyone else against it — the same
+  // players the figures are placed among. With nobody qualified yet, anyone
+  // who has played the view at all.
+  const qualified = profiles.filter((profile) => profile.qualified);
+  const anyGames = profiles.filter((profile) => profile.games > 0);
+  const basis = qualified.length > 0 ? qualified : anyGames;
 
-  const scale = scaleAgainst(basis.map((entry) => entry.profile));
+  const scale = scaleAgainst(basis);
 
-  for (const { profile } of profiles) {
+  for (const profile of profiles) {
     profile.radar = profile.axes.map((_, axis) => scale(profile, axis));
   }
 
   const average = SPOTLIGHT_AXES.map((_, axis) => {
-    const values = basis.map((entry) => scale(entry.profile, axis));
+    if (basis.length === 0) return 0;
+    const values = basis.map((profile) => scale(profile, axis));
     return values.reduce((sum, value) => sum + value, 0) / values.length;
   });
 
   return {
-    players: profiles
-      .map((entry) => entry.profile)
-      .sort(
-        (a, b) =>
-          (a.rank ?? Number.MAX_SAFE_INTEGER) - (b.rank ?? Number.MAX_SAFE_INTEGER) ||
-          a.name.localeCompare(b.name),
-      ),
+    players: profiles.sort(
+      (a, b) =>
+        (a.rank ?? Number.MAX_SAFE_INTEGER) - (b.rank ?? Number.MAX_SAFE_INTEGER) ||
+        a.name.localeCompare(b.name),
+    ),
     average,
   };
 }

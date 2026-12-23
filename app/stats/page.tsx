@@ -113,15 +113,15 @@ async function Spotlight() {
     pairRecords(),
   ]);
 
-  if (data.players.length === 0) return null;
+  if (data.views.all.players.length === 0) return null;
 
   // A Map does not survive the trip to a client component; an object does.
   const champions = Object.fromEntries(names);
 
   return (
     <PlayerSpotlight
-      players={data.players}
-      average={data.average}
+      views={data.views}
+      defaults={data.defaults}
       champions={champions}
       pairs={pairs}
     />

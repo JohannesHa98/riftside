@@ -12,10 +12,17 @@ import {
   pairKey,
   type ChampionRecord,
   type GameHighlight,
-  type PairRecords,
+  type PairRecordsByView,
   type PlayerProfile,
   type SpotlightAxis,
+  type SpotlightView,
 } from "@/db/queries";
+import {
+  ROLE_VIEWS,
+  ROLE_VIEW_LABELS,
+  isSingleRole,
+  type RoleView,
+} from "@/lib/role-views";
 
 import {
   Radar,
@@ -42,23 +49,27 @@ const CHAMPIONS_SHOWN = 9;
  * selected, and any comparison can be linked to.
  */
 export function PlayerSpotlight({
-  players,
-  average,
+  views,
+  defaults,
   champions,
   pairs,
 }: {
-  players: PlayerProfile[];
-  average: number[];
+  views: Record<RoleView, SpotlightView>;
+  defaults: Record<number, RoleView>;
   champions: Record<number, string>;
-  pairs: PairRecords;
+  pairs: PairRecordsByView;
 }) {
   const router = useRouter();
   const params = useSearchParams();
 
+  // Every view lists everyone who has played, so any of them can answer who
+  // is selected; this one is ordered and complete whatever is chosen.
+  const everyone = views.all.players;
+
   const find = (name: string | null) => {
     const needle = (name ?? "").toLocaleLowerCase();
     if (needle.length === 0) return null;
-    return players.find((entry) => entry.name.toLocaleLowerCase() === needle) ?? null;
+    return everyone.find((entry) => entry.name.toLocaleLowerCase() === needle) ?? null;
   };
 
   // Matched without case, so a link somebody typed by hand still lands.
@@ -76,13 +87,25 @@ export function PlayerSpotlight({
     setPicked(null);
   }
 
+  // Null until someone picks a view: until then each player opens on their
+  // own, so a support is not first shown as the laner they rarely are. Once
+  // picked it holds across players, which is what comparing mids needs.
+  const [chosenView, setChosenView] = useState<RoleView | null>(null);
+
   // Already sorted by ladder position, so the first is the player on top.
-  const selectedId = picked ?? fromUrl ?? players[0]?.playerId ?? null;
+  const selectedId = picked ?? fromUrl ?? everyone[0]?.playerId ?? null;
+  const roleView: RoleView =
+    chosenView ?? (selectedId === null ? "laning" : (defaults[selectedId] ?? "laning"));
+
+  const { players, average } = views[roleView];
   const player = players.find((entry) => entry.playerId === selectedId) ?? null;
 
-  // Nobody is their own rival, however the URL was typed.
+  // Nobody is their own rival, however the URL was typed. Looked up in the
+  // view too, so both sides are measured over the same games.
   const rival =
-    rivalFromUrl !== null && rivalFromUrl.playerId !== selectedId ? rivalFromUrl : null;
+    rivalFromUrl !== null && rivalFromUrl.playerId !== selectedId
+      ? (players.find((entry) => entry.playerId === rivalFromUrl.playerId) ?? null)
+      : null;
 
   if (player === null) return null;
 
@@ -97,8 +120,16 @@ export function PlayerSpotlight({
   }
 
   const record =
-    rival === null ? null : (pairs[pairKey(player.playerId, rival.playerId)] ?? null);
+    rival === null
+      ? null
+      : (pairs[roleView][pairKey(player.playerId, rival.playerId)] ?? null);
   const view = comparable(player, rival, average, players);
+
+  // Someone with no game in this view has no shape to draw and nothing to
+  // put in the figures, so the panel says that instead of showing zeros.
+  const missing = [player, rival].filter(
+    (entry): entry is PlayerProfile => entry !== null && entry.games === 0,
+  );
 
   return (
     <section id={SPOTLIGHT_ANCHOR} className="mt-8 scroll-mt-4">
@@ -162,7 +193,8 @@ export function PlayerSpotlight({
             <p className="mt-0.5 text-sm text-ink-dim">
               {rival === null ? (
                 <>
-                  {player.games} game{player.games === 1 ? "" : "s"}
+                  {player.games} {roleView === "all" ? "" : `${ROLE_VIEW_LABELS[roleView].toLocaleLowerCase()} `}
+                  game{player.games === 1 ? "" : "s"}
                   {player.games > player.decided
                     ? ` · ${player.games - player.decided} unfinished`
                     : ""}
@@ -183,7 +215,7 @@ export function PlayerSpotlight({
           */}
           <div className="grid gap-2 sm:w-[26rem] sm:grid-cols-2">
             <PlayerSearch
-              players={players}
+              players={everyone}
               label="Search for a player to spotlight"
               placeholder="Search a player"
               onPick={(entry) => show(entry, rival)}
@@ -194,7 +226,7 @@ export function PlayerSpotlight({
               this one is empty — typing in it replaces them.
             */}
             <PlayerSearch
-              players={players.filter((entry) => entry.playerId !== player.playerId)}
+              players={everyone.filter((entry) => entry.playerId !== player.playerId)}
               label="Search for a player to compare with"
               placeholder="Compare with…"
               onPick={(entry) => show(player, entry)}
@@ -208,157 +240,224 @@ export function PlayerSpotlight({
           start at the same line — the chart's canvas is cut to its contents,
           so its first ink sits level with the first box beside it.
         */}
-        <div className="grid items-start gap-6 lg:grid-cols-[26rem_1fr]">
-          <div>
-            {/*
-              The axes come from the player, not the page: someone who mostly
-              supports has vision in place of farming. Comparing two of those
-              keeps only the axes they share — see `comparable`.
-            */}
-            <Radar axes={view.axes} subject={view.subject} context={view.context} />
-            <div className="mt-3">
-              <RadarLegend subject={player.name} context={view.context} />
-            </div>
-          </div>
+        <ViewPicker
+          value={roleView}
+          onChange={setChosenView}
+          isDefault={chosenView === null}
+        />
 
-          <div className="space-y-4">
-            {rival === null ? (
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                <Tile
-                  label="Win rate"
-                  value={winRateOf(player)}
-                  note={`${player.wins}W–${player.decided - player.wins}L`}
-                />
-                <Tile
-                  label="KDA"
-                  value={player.kda === null ? "—" : player.kda.toFixed(1)}
-                  note="kills + assists per death"
-                />
-                <Tile label="Per game" value={perGameOf(player)} note="K/D/A" />
-                <Tile
-                  label="Best game"
-                  value={scoreline(player.best)}
-                  note={championOf(player.best, champions)}
-                />
-                <Tile
-                  label="Worst game"
-                  value={scoreline(player.worst)}
-                  note={championOf(player.worst, champions)}
-                />
-                <Tile
-                  label="Kill participation"
-                  value={participationOf(player)}
-                  // Participation already implies the team; assists do not.
-                  note="their kills + assists"
-                />
+        {missing.length > 0 ? (
+          <p className="rounded-lg border border-dashed border-line px-4 py-10 text-center text-sm text-ink-dim">
+            {missing.map((entry) => entry.name).join(" and ")}{" "}
+            {missing.length === 1 ? "has" : "have"} no{" "}
+            {roleView === "laning"
+              ? "games off support"
+              : `${ROLE_VIEW_LABELS[roleView].toLocaleLowerCase()} games`}{" "}
+            yet.
+          </p>
+        ) : (
+          <div className="grid items-start gap-6 lg:grid-cols-[26rem_1fr]">
+            <div>
+              {/*
+                The axes come from the player, not the page: someone who mostly
+                supports has vision in place of farming. Comparing two of those
+                keeps only the axes they share — see `comparable`.
+              */}
+              <Radar axes={view.axes} subject={view.subject} context={view.context} />
+              <div className="mt-3">
+                <RadarLegend subject={player.name} context={view.context} />
               </div>
-            ) : (
-              <>
-                <div className="grid gap-3 sm:grid-cols-2">
+            </div>
+
+            <div className="space-y-4">
+              {rival === null ? (
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                   <Tile
-                    label="Head to head"
-                    value={
-                      record === null || record.against.games === 0
-                        ? "—"
-                        : scoreOf(record.against, player.playerId, rival.playerId)
-                    }
-                    note={
-                      record === null || record.against.games === 0
-                        ? "never on opposite sides"
-                        : `${record.against.games} game${record.against.games === 1 ? "" : "s"} against each other`
-                    }
+                    label="Win rate"
+                    value={winRateOf(player)}
+                    note={`${player.wins}W–${player.decided - player.wins}L`}
                   />
                   <Tile
-                    label="As teammates"
-                    value={
-                      record === null || record.together.games === 0
-                        ? "—"
-                        : `${record.together.wins}W–${record.together.games - record.together.wins}L`
-                    }
-                    note={
-                      record === null || record.together.games === 0
-                        ? "never on the same side"
-                        : `${record.together.games} game${record.together.games === 1 ? "" : "s"} together`
-                    }
+                    label="KDA"
+                    value={player.kda === null ? "—" : player.kda.toFixed(1)}
+                    note="kills + assists per death"
+                  />
+                  <Tile label="Per game" value={perGameOf(player)} note="K/D/A" />
+                  <Tile
+                    label="Best game"
+                    value={scoreline(player.best)}
+                    note={championOf(player.best, champions)}
+                  />
+                  <Tile
+                    label="Worst game"
+                    value={scoreline(player.worst)}
+                    note={championOf(player.worst, champions)}
+                  />
+                  <Tile
+                    label="Kill participation"
+                    value={participationOf(player)}
+                    // Participation already implies the team; assists do not.
+                    note="their kills + assists"
                   />
                 </div>
+              ) : (
+                <>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Tile
+                      label={isSingleRole(roleView) ? "In lane" : "Head to head"}
+                      value={
+                        record === null || record.against.games === 0
+                          ? "—"
+                          : scoreOf(record.against, player.playerId, rival.playerId)
+                      }
+                      note={
+                        record === null || record.against.games === 0
+                          ? isSingleRole(roleView)
+                            ? `never both ${ROLE_VIEW_LABELS[roleView].toLocaleLowerCase()} on opposite sides`
+                            : "never on opposite sides"
+                          : `${record.against.games} game${record.against.games === 1 ? "" : "s"} against each other`
+                      }
+                    />
+                    <Tile
+                      label="As teammates"
+                      value={
+                        record === null || record.together.games === 0
+                          ? "—"
+                          : `${record.together.wins}W–${record.together.games - record.together.wins}L`
+                      }
+                      note={
+                        isSingleRole(roleView)
+                          ? "teammates never share a role"
+                          : record === null || record.together.games === 0
+                            ? "never on the same side"
+                            : `${record.together.games} game${record.together.games === 1 ? "" : "s"} together`
+                      }
+                    />
+                  </div>
 
-                <dl className="divide-y divide-line overflow-hidden rounded-md border border-line">
-                <Facing label="Games" a={`${player.decided}`} b={`${rival.decided}`} />
-                <Facing
-                  label="Win rate"
-                  a={winRateOf(player)}
-                  b={winRateOf(rival)}
-                  better={compare(rateOf(player), rateOf(rival))}
-                />
-                <Facing
-                  label="KDA"
-                  a={player.kda === null ? "—" : player.kda.toFixed(1)}
-                  b={rival.kda === null ? "—" : rival.kda.toFixed(1)}
-                  better={compare(player.kda, rival.kda)}
-                />
-                <Facing
-                  label="Per game"
-                  a={perGameOf(player)}
-                  b={perGameOf(rival)}
-                  better={compare(perGameScore(player), perGameScore(rival))}
-                />
-                <Facing
-                  label="Kill participation"
-                  a={participationOf(player)}
-                  b={participationOf(rival)}
-                  better={compare(player.killParticipation, rival.killParticipation)}
-                />
-                <Facing
-                  label="Best game"
-                  a={scoreline(player.best)}
-                  b={scoreline(rival.best)}
-                  better={compare(bestScore(player), bestScore(rival))}
-                />
-              </dl>
-              </>
-            )}
+                  <dl className="divide-y divide-line overflow-hidden rounded-md border border-line">
+                  <Facing label="Games" a={`${player.decided}`} b={`${rival.decided}`} />
+                  <Facing
+                    label="Win rate"
+                    a={winRateOf(player)}
+                    b={winRateOf(rival)}
+                    better={compare(rateOf(player), rateOf(rival))}
+                  />
+                  <Facing
+                    label="KDA"
+                    a={player.kda === null ? "—" : player.kda.toFixed(1)}
+                    b={rival.kda === null ? "—" : rival.kda.toFixed(1)}
+                    better={compare(player.kda, rival.kda)}
+                  />
+                  <Facing
+                    label="Per game"
+                    a={perGameOf(player)}
+                    b={perGameOf(rival)}
+                    better={compare(perGameScore(player), perGameScore(rival))}
+                  />
+                  <Facing
+                    label="Kill participation"
+                    a={participationOf(player)}
+                    b={participationOf(rival)}
+                    better={compare(player.killParticipation, rival.killParticipation)}
+                  />
+                  <Facing
+                    label="Best game"
+                    a={scoreline(player.best)}
+                    b={scoreline(rival.best)}
+                    better={compare(bestScore(player), bestScore(rival))}
+                  />
+                </dl>
+                </>
+              )}
 
-            {rival !== null || player.champions.length === 0 ? null : (
-              <div>
-                <h3 className="mb-2 text-xs font-semibold text-ink-dim uppercase">
-                  Plays most
-                </h3>
-                <ul className="flex flex-wrap gap-2">
-                  {player.champions.slice(0, CHAMPIONS_SHOWN).map((champion) => (
-                    <li
-                      key={champion.championId}
-                      title={`${champion.games} game${champion.games === 1 ? "" : "s"}${
-                        champion.decided === 0
-                          ? ", none with a result recorded"
-                          : ` · ${champion.wins}W-${champion.decided - champion.wins}L`
-                      }`}
-                      className="flex items-center gap-1.5 rounded-md border border-line bg-surface/60 px-2 py-1"
-                    >
-                      <Image
-                        src={`https://cdn.communitydragon.org/latest/champion/${champion.championId}/square`}
-                        alt={champions[champion.championId] ?? `#${champion.championId}`}
-                        width={20}
-                        height={20}
-                        unoptimized
-                        className="size-5 rounded"
-                      />
-                      <span className="text-sm">
-                        {champions[champion.championId] ?? `#${champion.championId}`}
-                      </span>
-                      <span className="text-xs text-ink-dim tabular-nums">
-                        {champion.games}
-                      </span>
-                      <ChampionWinRate champion={champion} />
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
+              {rival !== null || player.champions.length === 0 ? null : (
+                <div>
+                  <h3 className="mb-2 text-xs font-semibold text-ink-dim uppercase">
+                    Plays most
+                  </h3>
+                  <ul className="flex flex-wrap gap-2">
+                    {player.champions.slice(0, CHAMPIONS_SHOWN).map((champion) => (
+                      <li
+                        key={champion.championId}
+                        title={`${champion.games} game${champion.games === 1 ? "" : "s"}${
+                          champion.decided === 0
+                            ? ", none with a result recorded"
+                            : ` · ${champion.wins}W-${champion.decided - champion.wins}L`
+                        }`}
+                        className="flex items-center gap-1.5 rounded-md border border-line bg-surface/60 px-2 py-1"
+                      >
+                        <Image
+                          src={`https://cdn.communitydragon.org/latest/champion/${champion.championId}/square`}
+                          alt={champions[champion.championId] ?? `#${champion.championId}`}
+                          width={20}
+                          height={20}
+                          unoptimized
+                          className="size-5 rounded"
+                        />
+                        <span className="text-sm">
+                          {champions[champion.championId] ?? `#${champion.championId}`}
+                        </span>
+                        <span className="text-xs text-ink-dim tabular-nums">
+                          {champion.games}
+                        </span>
+                        <ChampionWinRate champion={champion} />
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </section>
+  );
+}
+
+/**
+ * Which games the panel is read over. Support games stand apart from the
+ * rest by default — see `lib/role-views.ts` for why.
+ */
+function ViewPicker({
+  value,
+  onChange,
+  isDefault,
+}: {
+  value: RoleView;
+  onChange: (view: RoleView) => void;
+  isDefault: boolean;
+}) {
+  return (
+    <div
+      role="radiogroup"
+      aria-label="Games counted"
+      className="mb-4 flex flex-wrap items-center gap-1"
+    >
+      {ROLE_VIEWS.map((view) => {
+        const active = view === value;
+
+        return (
+          <button
+            key={view}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            onClick={() => onChange(view)}
+            className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
+              active
+                ? "border-gold/60 bg-gold/10 text-gold"
+                : "border-line text-ink-dim hover:border-ink-dim/50 hover:text-ink"
+            } ${view === "all" ? "sm:ml-2" : ""}`}
+          >
+            {ROLE_VIEW_LABELS[view]}
+          </button>
+        );
+      })}
+      {isDefault ? (
+        <span className="ml-1 text-xs text-ink-dim">where most of their games are</span>
+      ) : null}
+    </div>
   );
 }
 
@@ -380,15 +479,16 @@ function ordinal(place: number): string {
  * - Only players who share that axis count — a support's vision is placed
  *   against the other supports, never against the laners' CS, which is how
  *   the chart is scaled.
- * - Only players the ladder ranks count, which is how the chart is scaled
- *   too. Otherwise a 100% win rate from two games outplaces an 80% from ten,
- *   and the shape reaches the outer ring while the label says second. The
- *   player being looked at is always in the field, so an unranked one still
- *   gets a place.
+ * - Only players who qualify in the view count — the ladder's bar of games
+ *   with a result, taken over the games the view counts — which is how the
+ *   chart is scaled too. Otherwise a 100% win rate from two games outplaces
+ *   an 80% from ten, and the shape reaches the outer ring while the label
+ *   says second. The player being looked at is always in the field, so one
+ *   short of the bar still gets a place.
  */
 function places(players: PlayerProfile[], subject: PlayerProfile): string[] {
   const played = players.filter(
-    (entry) => entry.rank !== null || entry.playerId === subject.playerId,
+    (entry) => entry.qualified || entry.playerId === subject.playerId,
   );
 
   return subject.axes.map((axis, index) => {
