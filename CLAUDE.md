@@ -273,7 +273,8 @@ site gets opened for.
    title for every player who played, found by searching their name: their
    card then takes the deck's place. Someone a headline slide names takes its
    title, the most special one first; everyone else gets an award by the
-   same rules as the deck, never one a slide already holds. The deck: hours
+   same rules as the deck. No two players share a title: roasts and the
+   personal fallbacks (`PERSONAL_KEYS`) are tracked like every award. The deck: hours
    played, the biggest night, champion of the year, pentas, the best duo and
    so on (`db/queries/wrapped.ts`). First bloods and the biggest crit appear
    nowhere else on the site; like the multikills they are read out of

@@ -134,9 +134,17 @@ export type RoastKey = "underdog" | "respawner";
  */
 export type RoleGameKey = "bestRoleGame";
 
+/**
+ * Titles for someone who stands out on nothing: their best game, a winning
+ * record, a short year, a favourite champion, or never the same one twice. Given in that order, the
+ * first still free, so no two people share one.
+ */
+export const PERSONAL_KEYS = ["bestGame", "luckyCharm", "cameo", "theMain", "wildcard"] as const;
+export type PersonalKey = (typeof PERSONAL_KEYS)[number];
+
 export interface RegularAward {
   name: string;
-  award: AwardKey | RoastKey | RoleGameKey;
+  award: AwardKey | RoastKey | RoleGameKey | PersonalKey;
   /** For the best game on a role: which role. */
   role: Role | null;
   /** The figure the award is for, unformatted. */
@@ -566,7 +574,7 @@ export async function wrapped(): Promise<Wrapped | null> {
     new Set(
       regulars
         .map((award) => award.award)
-        .filter((key): key is AwardKey => (AWARD_KEYS as readonly string[]).includes(key)),
+        .filter((key) => key !== "bestRoleGame"),
     ),
   );
   const awardOf = new Map<string, Omit<RegularAward, "art">>(
@@ -978,7 +986,8 @@ function regularAwards(
   raw: Map<string, RawTotals>,
   mentioned: Set<string>,
   minimum = REGULAR_GAMES,
-  taken: ReadonlySet<AwardKey> = new Set(),
+  /** Titles already given elsewhere, which stay taken here too. */
+  taken: ReadonlySet<string> = new Set(),
 ): Omit<RegularAward, "art">[] {
   interface Totals {
     games: number;
@@ -1129,7 +1138,7 @@ function regularAwards(
 
   const unnamed = regulars.map(([name]) => name).filter((name) => !mentioned.has(name));
   // Awards another tier already holds stay taken here too.
-  const given = new Set<AwardKey>(taken);
+  const given = new Set<string>(taken);
   const awards: Omit<RegularAward, "art">[] = [];
   const waiting = new Set(unnamed);
 
@@ -1166,7 +1175,7 @@ function regularAwards(
 
   while (waiting.size > 0) {
     // Once every award is taken, they may be given again.
-    if (given.size === AWARD_KEYS.length) given.clear();
+    if (AWARD_KEYS.every((key) => given.has(key))) AWARD_KEYS.forEach((key) => given.delete(key));
 
     let pick: { name: string; key: AwardKey; rank: number; of: number; value: number } | null = null;
     for (const name of waiting) {
@@ -1194,14 +1203,28 @@ function regularAwards(
     };
     const roast: { key: RoastKey; value: number; of: number } | null = !fallback
       ? null
-      : last("winRate") !== null
+      : last("winRate") !== null && !given.has("underdog")
         ? { key: "underdog", value: last("winRate")!.value, of: last("winRate")!.of }
-        : last("survival") !== null
+        : last("survival") !== null && !given.has("respawner")
           ? { key: "respawner", value: last("survival")!.value, of: last("survival")!.of }
           : null;
     const personal = fallback && roast === null;
-    const award: AwardKey | RoastKey = roast?.key ?? (personal ? "bestGame" : pick.key);
-    if (!fallback) given.add(pick.key);
+
+    const [main] = [...count(rows.filter((row) => row.name === pick!.name && row.championId !== null && row.championId > 0).map((row) => row.championId!))]
+      .sort((a, b) => b[1] - a[1]);
+    const eligible: Record<PersonalKey, boolean> = {
+      bestGame: t.best !== null,
+      luckyCharm: t.decided > 0 && t.wins / t.decided >= 0.5,
+      cameo: t.games <= 2,
+      theMain: main !== undefined && main[1] >= 2,
+      wildcard: t.games >= 2 && t.champions.size === t.games,
+    };
+    const personalKey: PersonalKey =
+      PERSONAL_KEYS.find((key) => eligible[key] && !given.has(key)) ?? "bestGame";
+
+    const award: AwardKey | RoastKey | PersonalKey =
+      roast?.key ?? (personal ? personalKey : pick.key);
+    given.add(award);
 
     const champion = award === "championRecord" ? bestRecord(t.byChampion, 4) : null;
     const role = award === "roleRecord" ? bestRecord(t.byRole, 5) : null;
@@ -1212,7 +1235,17 @@ function regularAwards(
       role: null,
       value:
         roast?.value ??
-        (personal ? score(t.best ?? { kills: 0, deaths: 0, assists: 0 }) : pick.value),
+        (!personal
+          ? pick.value
+          : award === "luckyCharm"
+            ? t.wins / t.decided
+            : award === "cameo"
+              ? t.games
+              : award === "theMain"
+                ? (main?.[1] ?? 0)
+                : award === "wildcard"
+                  ? t.champions.size
+                : score(t.best ?? { kills: 0, deaths: 0, assists: 0 })),
       // A roast is last place, said as such; a personal record has none.
       rank: roast !== null ? roast.of : personal ? 0 : pick.rank,
       of: roast?.of ?? pick.of,
@@ -1220,13 +1253,17 @@ function regularAwards(
       personal,
       game: award === "bestGame" ? t.best : null,
       on:
-        award === "bigPhysical"
+        award === "theMain"
+          ? (main?.[0] ?? null)
+          : award === "bigPhysical"
           ? (raw.get(pick.name)?.bigPhysical.championId ?? null)
           : award === "bigObjective"
             ? (raw.get(pick.name)?.bigObjective.championId ?? null)
             : null,
       record:
-        champion !== null
+        award === "luckyCharm"
+          ? { championId: null, role: null, wins: t.wins, decided: t.decided }
+          : champion !== null
           ? { championId: champion.key, role: null, wins: champion.wins, decided: champion.decided }
           : role !== null
             ? { championId: null, role: role.key, wins: role.wins, decided: role.decided }

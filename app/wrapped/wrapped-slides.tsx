@@ -792,7 +792,8 @@ function RegularSlide({
     a.award === "bestRoleGame" ||
     a.award === "championRecord" ||
     a.award === "bigPhysical" ||
-    a.award === "bigObjective";
+    a.award === "bigObjective" ||
+    a.award === "theMain";
 
   return (
     <>
@@ -897,6 +898,26 @@ function awardWords(
           : `${r.wins}–${r.decided - r.wins} on ${ROLE_LABELS[r.role].toLocaleLowerCase()}, ${pct(r.wins / r.decided)}.`,
     },
     underdog: { title: "The Underdog", line: `a ${pct(v)} win rate.` },
+    luckyCharm: {
+      title: "The Lucky Charm",
+      line: r === null ? "" : `won ${r.wins} of their ${r.decided} games.`,
+      aside: "The team liked having them around.",
+    },
+    cameo: {
+      title: "The Cameo",
+      line: `${a.games === 1 ? "one game" : `${a.games} games`}, and still on the list.`,
+      aside: "Short, but it counted.",
+    },
+    wildcard: {
+      title: "The Wildcard",
+      line: `${v} games, ${v} different champions.`,
+      aside: "Never the same pick twice.",
+    },
+    theMain: {
+      title: "The Main",
+      line: `${v} of their ${a.games} games on ${champ(a.on)}.`,
+      aside: "They know what they like.",
+    },
     respawner: { title: "The Respawner", line: `${v.toFixed(1)} deaths a game.` },
   };
 
