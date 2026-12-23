@@ -274,7 +274,10 @@ site gets opened for.
    card then takes the deck's place. Someone a headline slide names takes its
    title, the most special one first; everyone else gets an award by the
    same rules as the deck. No two players share a title: roasts and the
-   personal fallbacks (`PERSONAL_KEYS`) are tracked like every award. The deck: hours
+   personal fallbacks (`PERSONAL_KEYS`) are tracked like every award.
+   `LEFT_OUT` lists players the group chose to keep off Wrapped: no slide
+   names them and they get no title, but their games still count in the
+   totals. The deck: hours
    played, the biggest night, champion of the year, pentas, the best duo and
    so on (`db/queries/wrapped.ts`). First bloods and the biggest crit appear
    nowhere else on the site; like the multikills they are read out of

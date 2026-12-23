@@ -16,6 +16,20 @@ import { rolesByParticipant } from "./shared";
  * game that starts after midnight still belongs to the evening it was part of.
  */
 const TIME_ZONE = "Europe/Stockholm";
+
+/**
+ * Players left out of Wrapped by the group's choice: no slide names them and
+ * they get no title. Their games still count towards the group's totals,
+ * because those games happened. Compared without the invisible direction
+ * marks some Riot names carry.
+ */
+const LEFT_OUT = new Set(["crazyratzi", "makima", "ceasefire"]);
+
+function leftOut(name: string | null): boolean {
+  if (name === null) return false;
+  const plain = name.replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069]/g, "");
+  return LEFT_OUT.has(plain.trim().toLowerCase());
+}
 const NIGHT_ENDS_HOURS = 6;
 
 export interface WrappedChampion {
@@ -234,7 +248,7 @@ export async function wrapped(): Promise<Wrapped | null> {
 
   const inYear = sql`extract(year from ${matches.playedAt} at time zone ${TIME_ZONE}) = ${year}`;
 
-  const [games, rows, bans, multi, extras, everyone] = await Promise.all([
+  const [games, allRows, bans, multi, extras, everyone] = await Promise.all([
     db
       .select({
         id: matches.id,
@@ -290,6 +304,9 @@ export async function wrapped(): Promise<Wrapped | null> {
 
   if (games.length === 0) return null;
 
+  // Totals count everyone's games; anything that names a player uses these.
+  const rows = allRows.filter((row) => !leftOut(row.name));
+
   // --- Time ---------------------------------------------------------------
 
   const durations = games
@@ -323,7 +340,7 @@ export async function wrapped(): Promise<Wrapped | null> {
   // --- Champions ----------------------------------------------------------
 
   const byChampion = new Map<number, WrappedChampion>();
-  for (const row of rows) {
+  for (const row of allRows) {
     if (row.championId === null || row.championId <= 0) continue;
     const champion = byChampion.get(row.championId) ?? {
       championId: row.championId,
@@ -353,9 +370,10 @@ export async function wrapped(): Promise<Wrapped | null> {
   let feeder: Wrapped["feeder"] = null;
   let kills = 0;
 
+  for (const row of allRows) kills += row.kills ?? 0;
+
   for (const row of rows) {
     if (row.kills === null) continue;
-    kills += row.kills;
     const deaths = row.deaths ?? 0;
     const assists = row.assists ?? 0;
 
@@ -616,7 +634,7 @@ export async function wrapped(): Promise<Wrapped | null> {
   return {
     year,
     games: games.length,
-    players: gamesByName.size,
+    players: new Set(allRows.map((row) => row.name)).size,
     totalSeconds: durations.reduce((sum, seconds) => sum + seconds, 0),
     longestSeconds: durations.length === 0 ? null : Math.max(...durations),
     bigNight:
@@ -793,7 +811,7 @@ async function yearMultikills(
   for (const row of result.rows) {
     pentas += row.pentas;
     quadras += row.quadras;
-    if (row.name !== null && row.pentas > 0) pentaNames.push(row.name);
+    if (row.name !== null && row.pentas > 0 && !leftOut(row.name)) pentaNames.push(row.name);
     if (penta === null && row.penta_champion !== null) {
       penta = { championId: row.penta_champion, who: row.name, count: null, kda: null };
     }
@@ -868,7 +886,7 @@ async function yearExtras(
 
   for (const row of result.rows) {
     // Someone not on the roster has no name to put on a slide.
-    if (row.name === null) continue;
+    if (row.name === null || leftOut(row.name)) continue;
     gamesBy.set(row.name, (gamesBy.get(row.name) ?? 0) + 1);
 
     const totals = raw.get(row.name) ?? {
