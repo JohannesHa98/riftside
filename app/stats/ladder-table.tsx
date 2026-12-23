@@ -2,6 +2,8 @@
 
 import { Fragment, useMemo, useState, type ReactNode } from "react";
 
+import { ArrowIcon } from "@/components/arrow-icon";
+
 export const SORT_KEYS = ["name", "power", "games", "winRate", "kda"] as const;
 export type SortKey = (typeof SORT_KEYS)[number];
 
@@ -82,7 +84,7 @@ export function LadderTable({ entries }: { entries: LadderEntry[] }) {
         >
           {label}
           <span aria-hidden className={active ? "" : "invisible"}>
-            {active && !sort.descending ? "▲" : "▼"}
+            <ArrowIcon direction={active && !sort.descending ? "up" : "down"} className="size-3" />
           </span>
         </button>
       </th>

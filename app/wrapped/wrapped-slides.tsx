@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 
+import { ArrowIcon } from "@/components/arrow-icon";
 import { SearchInput } from "@/components/search-input";
 import type { PlayerCard, RegularAward, Wrapped } from "@/db/queries";
 import { ROLE_LABELS } from "@/lib/types";
@@ -94,9 +95,10 @@ export function WrappedSlides({
             <button
               type="button"
               onClick={() => setShown(null)}
-              className="rounded-md px-2 py-1 font-medium text-gold hover:text-gold/80"
+              className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 font-medium text-gold hover:text-gold/80"
             >
-              ← The whole Wrapped
+              <ArrowIcon direction="left" />
+              The whole Wrapped
             </button>
           </div>
         </>
@@ -210,9 +212,10 @@ function Deck({
           type="button"
           onClick={() => go(index - 1)}
           disabled={index === 0}
-          className="rounded-md px-2 py-1 text-ink-dim hover:text-ink disabled:opacity-30"
+          className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-ink-dim hover:text-ink disabled:opacity-30"
         >
-          ← Back
+          <ArrowIcon direction="left" />
+          Back
         </button>
         <span className="text-xs text-ink-dim tabular-nums">
           {index + 1} / {slides.length}
@@ -220,9 +223,10 @@ function Deck({
         <button
           type="button"
           onClick={() => go(index === last ? 0 : index + 1)}
-          className="rounded-md px-2 py-1 font-medium text-gold hover:text-gold/80"
+          className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 font-medium text-gold hover:text-gold/80"
         >
-          {index === last ? "Again ↺" : "Next →"}
+          {index === last ? "Again" : "Next"}
+          <ArrowIcon direction={index === last ? "again" : "right"} />
         </button>
       </div>
     </div>
@@ -403,7 +407,9 @@ function buildSlides(data: Wrapped, champions: Record<number, string>): Slide[] 
         <Line>
           {plural(data.games, "game")}. {plural(data.players, "player")}. One Rift.
         </Line>
-        <Aside>Tap the card or press → to start.</Aside>
+        <Aside>
+          Tap the card or press <ArrowIcon direction="right" className="size-[1.1em]" /> to start.
+        </Aside>
         {data.bestChampion !== null ? (
           <ArtNote champion={champ(data.bestChampion.championId)}>
             {data.bestChampion.wins}–{data.bestChampion.decided - data.bestChampion.wins}, the
