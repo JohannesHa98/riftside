@@ -23,12 +23,25 @@ const TIME_ZONE = "Europe/Stockholm";
  * because those games happened. Compared without the invisible direction
  * marks some Riot names carry.
  */
-const LEFT_OUT = new Set(["crazyratzi", "makima", "ceasefire"]);
+const LEFT_OUT = new Set(["makima", "ceasefire"]);
+
+/**
+ * Players the group wants roasted: they never get a flattering award, only
+ * one of the roasts, whatever they happen to top.
+ */
+const ROAST_ONLY = new Set(["crazyratzi"]);
+
+/** A name as the lists above hold it: no direction marks, lower case. */
+function plainName(name: string): string {
+  return name.replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069]/g, "").trim().toLowerCase();
+}
 
 function leftOut(name: string | null): boolean {
-  if (name === null) return false;
-  const plain = name.replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069]/g, "");
-  return LEFT_OUT.has(plain.trim().toLowerCase());
+  return name !== null && LEFT_OUT.has(plainName(name));
+}
+
+function roastOnly(name: string): boolean {
+  return ROAST_ONLY.has(plainName(name));
 }
 const NIGHT_ENDS_HOURS = 6;
 
@@ -1213,7 +1226,7 @@ function regularAwards(
     // someone was ninth. Coming dead last is a standout of its own, and gets
     // a roast; failing that, their own best game stands in as a personal
     // record.
-    const fallback = pick.rank > STANDOUT_PLACE;
+    const fallback = pick.rank > STANDOUT_PLACE || roastOnly(pick.name);
     const mine = places.get(pick.name);
     const last = (key: AwardKey) => {
       const place = mine?.get(key);

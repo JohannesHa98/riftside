@@ -277,7 +277,7 @@ site gets opened for.
    personal fallbacks (`PERSONAL_KEYS`) are tracked like every award.
    `LEFT_OUT` lists players the group chose to keep off Wrapped: no slide
    names them and they get no title, but their games still count in the
-   totals. The deck: hours
+   totals. `ROAST_ONLY` lists players who only ever get a roast. The deck: hours
    played, the biggest night, champion of the year, pentas, the best duo and
    so on (`db/queries/wrapped.ts`). First bloods and the biggest crit appear
    nowhere else on the site; like the multikills they are read out of
