@@ -269,7 +269,11 @@ site gets opened for.
      over the games the view counts (`qualified`). Both, or the shape reaches
      the outer ring while the figure under it says second, because a 100% win
      rate from two games outplaced an 81% from ten.
-5. **Wrapped** — the year of the latest game as a deck of slides: hours
+5. **Wrapped** — the year of the latest game as a deck of slides, and a
+   title for every player who played, found by searching their name: their
+   card then takes the deck's place. Someone a headline slide names takes its
+   title, the most special one first; everyone else gets an award by the
+   same rules as the deck, never one a slide already holds. The deck: hours
    played, the biggest night, champion of the year, pentas, the best duo and
    so on (`db/queries/wrapped.ts`). First bloods and the biggest crit appear
    nowhere else on the site; like the multikills they are read out of

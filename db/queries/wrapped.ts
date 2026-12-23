@@ -68,6 +68,11 @@ export interface Wrapped {
    * whatever they topped among everyone with as many games.
    */
   regulars: RegularAward[];
+  /**
+   * A title and a card for everyone who played this year, to look up from
+   * the page in place of the deck.
+   */
+  cards: PlayerCard[];
   /** The best win rate on a champion, over the ladder's minimum of games. */
   bestChampion: WrappedChampion | null;
   /**
@@ -152,6 +157,38 @@ export interface RegularAward {
   /** For the champion and role records: which, and the record on it. */
   record: { championId: number | null; role: Role | null; wins: number; decided: number } | null;
   art: WrappedArt | null;
+}
+
+/** More games than this in the year earns a title and a card: everyone who played. */
+export const CARD_GAMES = 0;
+
+/** The headline slides a title can come from, most special first. */
+export const HEADLINES = [
+  "pentas",
+  "biggestGame",
+  "crit",
+  "firstBlood",
+  "oneTrick",
+  "feeder",
+  "duo",
+  "everPresent",
+] as const;
+export type Headline = (typeof HEADLINES)[number];
+
+export interface PlayerCard {
+  name: string;
+  /** Where the title comes from: a headline slide, or an award. */
+  headline: Headline | null;
+  award: Omit<RegularAward, "art"> | null;
+  games: number;
+  wins: number;
+  decided: number;
+  kills: number;
+  deaths: number;
+  assists: number;
+  /** Their most-played champion, which goes behind the card. */
+  topChampion: { championId: number; games: number } | null;
+  best: { kills: number; deaths: number; assists: number; championId: number | null } | null;
 }
 
 /** Games in the year that make someone a regular, worth a slide of their own. */
@@ -497,6 +534,77 @@ export async function wrapped(): Promise<Wrapped | null> {
           ),
   }));
 
+  // --- Cards ----------------------------------------------------------------
+
+  // A headline title for everyone a headline slide names, the most special
+  // one where they are named on several.
+  const headlineOf = new Map<string, Headline>();
+  const claim = (name: string | null | undefined, headline: Headline) => {
+    if (name && !headlineOf.has(name)) headlineOf.set(name, headline);
+  };
+  for (const headline of HEADLINES) {
+    if (headline === "pentas") multi.pentaNames.forEach((name) => claim(name, headline));
+    if (headline === "biggestGame") claim(biggestGame?.name, headline);
+    if (headline === "crit") claim(extras.biggestCrit?.name, headline);
+    if (headline === "firstBlood") claim(extras.firstBlood?.name, headline);
+    if (headline === "oneTrick") claim(oneTrick?.name, headline);
+    if (headline === "feeder") claim(feeder?.name, headline);
+    if (headline === "duo") duo?.names.forEach((name) => claim(name, headline));
+    if (headline === "everPresent") claim(everPresent[0]?.name, headline);
+  }
+
+  // Everyone else past the bar gets an award, by the same rules as the deck,
+  // never one a regular's slide already holds.
+  const titled = new Set<string>([...headlineOf.keys(), ...regulars.map((award) => award.name)]);
+  const rest = regularAwards(
+    rows,
+    roles,
+    teamKills,
+    extras.raw,
+    titled,
+    CARD_GAMES + 1,
+    new Set(
+      regulars
+        .map((award) => award.award)
+        .filter((key): key is AwardKey => (AWARD_KEYS as readonly string[]).includes(key)),
+    ),
+  );
+  const awardOf = new Map<string, Omit<RegularAward, "art">>(
+    [...regulars, ...rest].map((award) => [award.name, award]),
+  );
+
+  const cards: PlayerCard[] = [...gamesByName]
+    .filter(([, played]) => played > CARD_GAMES)
+    .map(([name]) => {
+      const mine = rows.filter((row) => row.name === name);
+      const tracked = mine.filter((row) => row.kills !== null);
+      const [top] = picksByCount(mine);
+      const best = [...tracked].sort((a, b) => score(b) - score(a))[0];
+
+      return {
+        name,
+        headline: headlineOf.get(name) ?? null,
+        award: headlineOf.has(name) ? null : (awardOf.get(name) ?? null),
+        games: mine.length,
+        wins: mine.filter((row) => row.winner !== null && row.winner === row.team).length,
+        decided: mine.filter((row) => row.winner !== null).length,
+        kills: tracked.reduce((sum, row) => sum + (row.kills ?? 0), 0),
+        deaths: tracked.reduce((sum, row) => sum + (row.deaths ?? 0), 0),
+        assists: tracked.reduce((sum, row) => sum + (row.assists ?? 0), 0),
+        topChampion: top === undefined ? null : { championId: top.championId, games: top.count ?? 0 },
+        best:
+          best === undefined
+            ? null
+            : {
+                kills: best.kills ?? 0,
+                deaths: best.deaths ?? 0,
+                assists: best.assists ?? 0,
+                championId: best.championId,
+              },
+      };
+    })
+    .sort((a, b) => b.games - a.games || a.name.localeCompare(b.name));
+
   return {
     year,
     games: games.length,
@@ -537,6 +645,7 @@ export async function wrapped(): Promise<Wrapped | null> {
       red: games.filter((game) => game.winner === "red").length,
     },
     regulars,
+    cards,
     firstBlood: extras.firstBlood,
     biggestCrit: extras.biggestCrit,
     bestChampion,
@@ -868,6 +977,8 @@ function regularAwards(
   teamKills: Map<string, number>,
   raw: Map<string, RawTotals>,
   mentioned: Set<string>,
+  minimum = REGULAR_GAMES,
+  taken: ReadonlySet<AwardKey> = new Set(),
 ): Omit<RegularAward, "art">[] {
   interface Totals {
     games: number;
@@ -963,7 +1074,7 @@ function regularAwards(
     if (t.best === null || score(game) > score(t.best)) t.best = game;
   }
 
-  const regulars = [...byName].filter(([, t]) => t.games >= REGULAR_GAMES);
+  const regulars = [...byName].filter(([, t]) => t.games >= minimum);
 
   const rate = (a: number, b: number) => (b === 0 ? null : a / b);
   const measures: Record<
@@ -1017,7 +1128,8 @@ function regularAwards(
   }
 
   const unnamed = regulars.map(([name]) => name).filter((name) => !mentioned.has(name));
-  const given = new Set<AwardKey>();
+  // Awards another tier already holds stay taken here too.
+  const given = new Set<AwardKey>(taken);
   const awards: Omit<RegularAward, "art">[] = [];
   const waiting = new Set(unnamed);
 

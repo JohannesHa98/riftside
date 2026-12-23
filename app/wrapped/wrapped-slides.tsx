@@ -1,9 +1,10 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 
-import type { RegularAward, Wrapped } from "@/db/queries";
+import { SearchInput } from "@/components/search-input";
+import type { PlayerCard, RegularAward, Wrapped } from "@/db/queries";
 import { ROLE_LABELS } from "@/lib/types";
 
 type Tone = "gold" | "blue" | "red";
@@ -17,13 +18,107 @@ interface Slide {
 }
 
 /**
+ * The page: the year's deck, or one player's title in its place.
+ *
+ * Every player who played has a title. Searching one swaps the deck for
+ * their card, and clearing the search, or the back link, brings it back.
+ */
+export function WrappedSlides({
+  data,
+  champions,
+}: {
+  data: Wrapped;
+  champions: Record<number, string>;
+}) {
+  const [query, setQuery] = useState("");
+  const [shown, setShown] = useState<string | null>(null);
+
+  const needle = query.trim().toLocaleLowerCase();
+  const matches = useMemo(
+    () =>
+      needle.length === 0
+        ? []
+        : data.cards.filter((card) => card.name.toLocaleLowerCase().includes(needle)).slice(0, 6),
+    [data.cards, needle],
+  );
+
+  const card = data.cards.find((entry) => entry.name === shown) ?? null;
+
+  function open(name: string) {
+    setShown(name);
+    setQuery("");
+  }
+
+  return (
+    <div className="mx-auto w-full max-w-md">
+      <div className="relative mb-4">
+        <SearchInput
+          value={query}
+          onChange={setQuery}
+          onEnter={() => {
+            if (matches.length === 1) open(matches[0].name);
+          }}
+          label="Find a player's title"
+          placeholder={`Find anyone's ${data.year} title`}
+        />
+        {matches.length > 0 ? (
+          <ul className="absolute z-30 mt-1 w-full overflow-hidden rounded-md border border-line bg-raised shadow-lg">
+            {matches.map((entry) => (
+              <li key={entry.name}>
+                <button
+                  type="button"
+                  onClick={() => open(entry.name)}
+                  className="flex w-full items-baseline gap-2 rounded-md px-3 py-2 text-left text-sm hover:bg-panel focus-visible:bg-panel focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-gold focus-visible:ring-inset"
+                >
+                  <span className="mr-auto truncate">{entry.name}</span>
+                  <span className="truncate text-xs text-ink-dim">
+                    {cardWords(entry, data, champ(champions)).title}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : needle.length > 0 ? (
+          <p className="absolute z-30 mt-1 w-full rounded-md border border-line bg-raised px-3 py-2 text-sm text-ink-dim">
+            Nobody by that name played this year.
+          </p>
+        ) : null}
+      </div>
+
+      {card === null ? (
+        <Deck data={data} champions={champions} />
+      ) : (
+        <>
+          <TitleCard card={card} data={data} champions={champions} />
+          <div className="mt-3 text-sm">
+            <button
+              type="button"
+              onClick={() => setShown(null)}
+              className="rounded-md px-2 py-1 font-medium text-gold hover:text-gold/80"
+            >
+              ← The whole Wrapped
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Champion id to name, falling back to something readable. */
+function champ(champions: Record<number, string>) {
+  return (id: number | null) =>
+    id === null || id <= 0 ? "someone" : (champions[id] ?? `champion #${id}`);
+}
+
+/**
  * The year as a deck of slides, one headline each.
  *
  * Click the right of the card or press → for the next, the left or ← to go
  * back. Every slide's text animates in when it arrives — it is keyed on the
  * slide, so each one mounts fresh and the `starting:` styles play.
  */
-export function WrappedSlides({
+function Deck({
   data,
   champions,
 }: {
@@ -51,7 +146,7 @@ export function WrappedSlides({
   const onArt = slide.splash !== undefined;
 
   return (
-    <div className="mx-auto w-full max-w-md">
+    <div>
       <div
         className={`relative h-[min(42rem,calc(100dvh-13rem))] min-h-[30rem] overflow-hidden rounded-2xl border border-line bg-panel ${
           onArt ? "text-white" : "text-ink"
@@ -597,7 +692,7 @@ function buildSlides(data: Wrapped, champions: Record<number, string>): Slide[] 
           <Line>
             {plural(f.deaths, "death")} in a single game, on {champ(f.championId)}.
           </Line>
-          <Aside>We will say it was lag.</Aside>
+          <Aside>Sometimes doing your best is not enough.</Aside>
         </>
       ),
     });
@@ -682,6 +777,52 @@ function RegularSlide({
   award: RegularAward;
   champ: (id: number | null) => string;
 }) {
+  const { title, line, aside: own } = awardWords(a, champ);
+
+  const aside =
+    own ??
+    (a.award === "underdog"
+      ? "The lowest of anyone, and still turning up every week. Respect."
+      : a.award === "respawner"
+        ? "The most of anyone. The grey screen knows them well."
+        : a.personal
+          ? "Their best game of the year."
+          : a.rank === 1
+            ? "The best of anyone this year."
+            : `The ${ordinal(a.rank)} best of anyone this year.`);
+
+  // These already name their champion, or are about one game on it.
+  const namesItsChampion =
+    a.award === "bestGame" ||
+    a.award === "bestRoleGame" ||
+    a.award === "championRecord" ||
+    a.award === "bigPhysical" ||
+    a.award === "bigObjective";
+
+  return (
+    <>
+      <Kicker>{title}</Kicker>
+      <Big>{a.name}</Big>
+      <Line>{line}</Line>
+      <Aside>{aside}</Aside>
+      {a.art !== null && !namesItsChampion ? (
+        <ArtNote champion={champ(a.art.championId)}>
+          played {a.art.count === 1 ? "once" : `${a.art.count ?? 0} times`} by {a.name}
+        </ArtNote>
+      ) : null}
+    </>
+  );
+}
+
+/**
+ * What an award is called and says, shared by the deck and the cards.
+ * `aside` is set only where the award needs its own; otherwise the caller
+ * says where it placed.
+ */
+function awardWords(
+  a: Omit<RegularAward, "art">,
+  champ: (id: number | null) => string,
+): { title: string; line: string; aside?: string } {
   const pct = (value: number) => `${Math.round(value * 100)}%`;
   const v = a.value;
   const g = a.game;
@@ -761,39 +902,150 @@ function RegularSlide({
     respawner: { title: "Professional respawner", line: `${v.toFixed(1)} deaths a game.` },
   };
 
-  const { title, line, aside: own } = words[a.award];
+  return words[a.award];
+}
 
-  const aside =
-    own ??
-    (a.award === "underdog"
-      ? "The lowest of anyone, and still turning up every week. Respect."
-      : a.award === "respawner"
-        ? "The most of anyone. The grey screen knows them well."
-        : a.personal
-          ? "Their best game of the year."
-          : a.rank === 1
-            ? "The best of anyone this year."
-            : `The ${ordinal(a.rank)} best of anyone this year.`);
+/** A player's title, and the line that earned it. */
+function cardWords(
+  card: PlayerCard,
+  data: Wrapped,
+  champ: (id: number | null) => string,
+): { title: string; line: string } {
+  if (card.award !== null) {
+    const { title, line } = awardWords(card.award, champ);
+    return { title, line: `${line.charAt(0).toUpperCase()}${line.slice(1)}` };
+  }
 
-  // These already name their champion, or are about one game on it.
-  const namesItsChampion =
-    a.award === "bestGame" ||
-    a.award === "bestRoleGame" ||
-    a.award === "championRecord" ||
-    a.award === "bigPhysical" ||
-    a.award === "bigObjective";
+  const m = data.multikills;
+  const b = data.biggestGame;
+  const c = data.biggestCrit;
+  const f = data.firstBlood;
+  const o = data.oneTrick;
+  const d = data.feeder;
+  const duo = data.duo;
+
+  switch (card.headline) {
+    case "pentas":
+      return {
+        title: "Penta machine",
+        line:
+          m.pentaNames.length === 1
+            ? `${m.pentas === 1 ? "The only penta" : `All ${m.pentas} pentas`} of the year.`
+            : "One of the year's pentakills.",
+      };
+    case "biggestGame":
+      return {
+        title: "The biggest game",
+        line: b === null ? "" : `${b.kills}/${b.deaths}/${b.assists} on ${champ(b.championId)}, the most kills in one game.`,
+      };
+    case "crit":
+      return {
+        title: "Biggest crit",
+        line: c === null ? "" : `${c.damage.toLocaleString("en-GB")} damage in a single critical strike, on ${champ(c.championId)}.`,
+      };
+    case "firstBlood":
+      return {
+        title: "First blood",
+        line: f === null ? "" : `Drew first blood ${f.count} times, more than anyone.`,
+      };
+    case "oneTrick":
+      return {
+        title: "One-trick of the year",
+        line: o === null ? "" : `${o.games} of ${o.of} games on ${champ(o.championId)}.`,
+      };
+    case "feeder":
+      return {
+        title: "The feeder award",
+        line: d === null ? "" : `${d.deaths} deaths in a single game, on ${champ(d.championId)}.`,
+      };
+    case "duo": {
+      const partner = duo?.names.find((name) => name !== card.name) ?? "";
+      return {
+        title: "Dream team",
+        line: duo === null ? "" : `${duo.wins}–${duo.games - duo.wins} on the same side as ${partner}.`,
+      };
+    }
+    case "everPresent":
+      return { title: "Ever-present", line: `${card.games} games, more than anyone.` };
+    default:
+      return { title: "On the Rift", line: `${card.games} games this year.` };
+  }
+}
+
+/** One player's year on a single card, in the deck's own frame. */
+function TitleCard({
+  card,
+  data,
+  champions,
+}: {
+  card: PlayerCard;
+  data: Wrapped;
+  champions: Record<number, string>;
+}) {
+  const name = champ(champions);
+  const { title, line } = cardWords(card, data, name);
+  const splashId = card.topChampion?.championId;
+  const slide: Slide = { key: `card-${card.name}`, tone: "gold", splash: splashId, body: null };
+  const kda = (card.kills + card.assists) / Math.max(card.deaths, 1);
+  // Where the title is already their best game, the card does not say it twice.
+  const titleIsBestGame =
+    card.headline === "biggestGame" ||
+    card.award?.award === "bestGame" ||
+    card.award?.award === "bestRoleGame";
 
   return (
-    <>
-      <Kicker>{title}</Kicker>
-      <Big>{a.name}</Big>
-      <Line>{line}</Line>
-      <Aside>{aside}</Aside>
-      {a.art !== null && !namesItsChampion ? (
-        <ArtNote champion={champ(a.art.championId)}>
-          played {a.art.count === 1 ? "once" : `${a.art.count ?? 0} times`} by {a.name}
-        </ArtNote>
-      ) : null}
-    </>
+    <div
+      className={`relative h-[min(42rem,calc(100dvh-13rem))] min-h-[30rem] overflow-hidden rounded-2xl border border-line bg-panel ${
+        splashId !== undefined ? "text-white" : "text-ink"
+      }`}
+    >
+      <Backdrop slide={slide} />
+
+      <div
+        key={card.name}
+        aria-live="polite"
+        className="absolute inset-0 z-10 flex flex-col justify-end gap-3 p-7 pb-10"
+      >
+        <Kicker>{data.year} title</Kicker>
+        <Big>{card.name}</Big>
+        <Rise delay={300}>
+          <p className="text-2xl leading-tight font-bold">{title}</p>
+        </Rise>
+        <Line delay={450}>{line}</Line>
+
+        <Rise delay={650}>
+          <dl className="mt-2 grid grid-cols-3 gap-3 text-sm">
+            <div>
+              <dt className="text-xs opacity-70">Games</dt>
+              <dd className="font-semibold tabular-nums">{card.games}</dd>
+            </div>
+            <div>
+              <dt className="text-xs opacity-70">Record</dt>
+              <dd className="font-semibold tabular-nums">
+                {card.wins}–{card.decided - card.wins}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs opacity-70">KDA</dt>
+              <dd className="font-semibold tabular-nums">{kda.toFixed(1)}</dd>
+            </div>
+          </dl>
+        </Rise>
+
+        {card.best !== null && !titleIsBestGame ? (
+          <Aside delay={800}>
+            Best game: {card.best.kills}/{card.best.deaths}/{card.best.assists} on{" "}
+            {name(card.best.championId)}.
+          </Aside>
+        ) : null}
+
+        {card.topChampion !== null ? (
+          <ArtNote champion={name(card.topChampion.championId)}>
+            played {card.topChampion.games === 1 ? "once" : `${card.topChampion.games} times`} by{" "}
+            {card.name}
+          </ArtNote>
+        ) : null}
+      </div>
+    </div>
   );
 }
