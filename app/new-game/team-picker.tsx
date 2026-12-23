@@ -9,6 +9,7 @@ import { glideTo } from "@/lib/glide";
 import { TeamCard } from "@/components/team-card";
 import {
   PLAYERS_PER_GAME,
+  SPLIT_COUNT,
   SUGGESTION_COUNT,
   enumerateSplits,
   rankSplits,
@@ -23,6 +24,7 @@ export function TeamPicker({ roster }: { roster: BalancePlayer[] }) {
   const [page, setPage] = useState(0);
   const [chosen, setChosen] = useState<number | null>(null);
   const [query, setQuery] = useState("");
+  const [swapped, setSwapped] = useState<boolean[]>([]);
   const teamsRef = useRef<HTMLDivElement>(null);
   const suggestionsRef = useRef<HTMLElement>(null);
   const router = useRouter();
@@ -64,9 +66,21 @@ export function TeamPicker({ roster }: { roster: BalancePlayer[] }) {
   }, [ready]);
 
   // Pure and tiny (126 splits), so it runs here rather than on the server.
+  //
+  // The balancer always puts the first player picked on Blue, and that is
+  // usually whoever has the site open. Which line-up plays which side is
+  // drawn at random instead, from coins tossed in the event handler that
+  // changed the selection — not during render, which has to stay pure.
   const ranked = useMemo(
-    () => (ready ? rankSplits(enumerateSplits(selected)) : []),
-    [ready, selected],
+    () =>
+      ready
+        ? rankSplits(enumerateSplits(selected)).map((suggestion, index) =>
+            swapped[index]
+              ? { ...suggestion, blue: suggestion.red, red: suggestion.blue }
+              : suggestion,
+          )
+        : [],
+    [ready, selected, swapped],
   );
 
   const pageCount = Math.max(1, Math.ceil(ranked.length / SUGGESTION_COUNT));
@@ -91,6 +105,7 @@ export function TeamPicker({ roster }: { roster: BalancePlayer[] }) {
     });
     setChosen(null);
     setPage(0);
+    setSwapped(tossCoins());
   }
 
   const needle = query.trim().toLocaleLowerCase();
@@ -274,10 +289,30 @@ export function TeamPicker({ roster }: { roster: BalancePlayer[] }) {
             <TeamCard team={chosenSuggestion.red} side="red" />
           </section>
 
+          <p className="flex flex-wrap items-baseline gap-x-3 text-xs text-ink-dim">
+            Sides are drawn at random.
+            <button
+              type="button"
+              onClick={() =>
+                setSwapped((current) =>
+                  current.map((coin, index) => (index === chosen ? !coin : coin)),
+                )
+              }
+              className="text-sm text-gold underline"
+            >
+              Swap sides
+            </button>
+          </p>
+
         </div>
       ) : null}
     </div>
   );
+}
+
+/** One coin per possible split, true meaning the sides are swapped. */
+function tossCoins(): boolean[] {
+  return Array.from({ length: SPLIT_COUNT }, () => Math.random() < 0.5);
 }
 
 function SuggestionRow({

@@ -5,6 +5,7 @@ import {
   bestRoleAssignment,
   enumerateSplits,
   rankSplits,
+  SPLIT_COUNT,
   type BalancePlayer,
   type BalancedTeam,
 } from "./balance";
@@ -53,7 +54,7 @@ function playerIds(team: BalancedTeam): number[] {
 
 describe("enumerateSplits", () => {
   it("produces the 126 unique splits, with no mirror duplicates", () => {
-    expect(enumerateSplits(flexRoster())).toHaveLength(126);
+    expect(enumerateSplits(flexRoster())).toHaveLength(SPLIT_COUNT);
   });
 
   it("gives every split two complete, non-overlapping teams of five", () => {

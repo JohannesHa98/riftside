@@ -20,6 +20,9 @@ import { ROLES, type Comfort, type Role } from "./types";
 export const TEAM_SIZE = 5;
 export const PLAYERS_PER_GAME = TEAM_SIZE * 2;
 
+/** Ways to split ten players into two fives: 10 choose 5, halved. */
+export const SPLIT_COUNT = 126;
+
 /**
  * Power difference, in power points, within which two splits count as equally
  * balanced. Raise it to let role fit outweigh small strength gaps; drop it to
