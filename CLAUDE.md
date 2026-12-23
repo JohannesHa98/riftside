@@ -240,7 +240,7 @@ The UI shows the **top 3 suggestions** so one can be chosen, or rerolled.
 Ordered as they appear in the nav — New game first, since that is what the
 site gets opened for.
 
-1. **New game** — pick 10 players, run the balancer, show both teams side by side with total power, suggested roles, and each player's comfort on that role. Which line-up gets Blue is a coin toss — the balancer pins the first player picked to one team, and that is usually whoever has the site open — and it can be swapped. Nothing is saved here: the companion records the game once it has been played.
+1. **New game** — pick 10 players, run the balancer, show both teams side by side with total power, suggested roles, and each player's comfort on that role. Which line-up gets Blue is a coin toss — the balancer pins the first player picked to one team, and that is usually whoever has the site open. Nothing is saved here: the companion records the game once it has been played.
 2. **Players** — list, add, edit, delete players with power level and per-role comfort
 3. **History** — every past game with its bans, a search by player or champion (every word must match something in the game), and deleting one. It loads every game rather than a page of them, because the search runs over what is loaded
 4. **Stats** — the ladder, odds and ends, and a per-player spotlight with a

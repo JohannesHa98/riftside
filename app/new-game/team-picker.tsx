@@ -288,22 +288,6 @@ export function TeamPicker({ roster }: { roster: BalancePlayer[] }) {
             <TeamCard team={chosenSuggestion.blue} side="blue" />
             <TeamCard team={chosenSuggestion.red} side="red" />
           </section>
-
-          <p className="flex flex-wrap items-baseline gap-x-3 text-xs text-ink-dim">
-            Sides are drawn at random.
-            <button
-              type="button"
-              onClick={() =>
-                setSwapped((current) =>
-                  current.map((coin, index) => (index === chosen ? !coin : coin)),
-                )
-              }
-              className="text-sm text-gold underline"
-            >
-              Swap sides
-            </button>
-          </p>
-
         </div>
       ) : null}
     </div>
