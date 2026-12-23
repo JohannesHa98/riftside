@@ -3,7 +3,7 @@ import { COMFORT_LABELS, ROLE_LABELS } from "@/lib/types";
 
 const COMFORT_TONE: Record<Comfort, string> = {
   good: "border-good/40 bg-good/10 text-good",
-  ok: "border-line bg-raised text-ink-dim",
+  ok: "border-okay/40 bg-okay/10 text-okay",
   bad: "border-bad/40 bg-bad/10 text-bad",
 };
 

@@ -16,7 +16,7 @@ const SIDE_STYLES = {
 
 const COMFORT_TEXT: Record<Comfort, string> = {
   good: "text-good",
-  ok: "text-ink-dim",
+  ok: "text-okay",
   bad: "text-bad",
 };
 
