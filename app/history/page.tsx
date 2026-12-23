@@ -99,12 +99,14 @@ function MatchCard({
           <Lineup
             side="blue"
             players={match.blue}
+            bans={match.bans.blue}
             winner={match.winner}
             champions={champions}
           />
           <Lineup
             side="red"
             players={match.red}
+            bans={match.bans.red}
             winner={match.winner}
             champions={champions}
           />
@@ -163,11 +165,13 @@ function Side({
 function Lineup({
   side,
   players,
+  bans,
   winner,
   champions,
 }: {
   side: Team;
   players: MatchParticipant[];
+  bans: number[];
   winner: Team | null;
   champions: Map<number, string>;
 }) {
@@ -190,7 +194,44 @@ function Lineup({
           />
         ))}
       </ul>
+
+      {bans.length > 0 ? (
+        <div className="mt-2 flex items-center gap-1.5 border-t border-line/60 pt-2">
+          <span className="mr-1 text-xs text-ink-dim">Bans</span>
+          {bans.map((championId, index) => (
+            <BannedChampion
+              key={`${championId}-${index}`}
+              championId={championId}
+              champions={champions}
+            />
+          ))}
+        </div>
+      ) : null}
     </section>
+  );
+}
+
+/** Greyed out, the way the client shows a ban. */
+function BannedChampion({
+  championId,
+  champions,
+}: {
+  championId: number;
+  champions: Map<number, string>;
+}) {
+  const icon = championIconUrl(championId);
+  const name = championLabel(champions, championId);
+
+  return icon === null ? null : (
+    <Image
+      src={icon}
+      alt={`${name} (banned)`}
+      title={`${name} (banned)`}
+      width={20}
+      height={20}
+      unoptimized
+      className="size-5 shrink-0 rounded opacity-60 grayscale"
+    />
   );
 }
 

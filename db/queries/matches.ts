@@ -1,12 +1,12 @@
 /** Past games, and the line-ups that played them. */
 
-import { count, desc, eq, inArray, isNull } from "drizzle-orm";
+import { asc, count, desc, eq, gt, inArray, isNull, and } from "drizzle-orm";
 
 import { assignRoles, roleOrder } from "@/lib/roles";
 import { type Role, type Team } from "@/lib/types";
 
 import { db } from "../index";
-import { matchPlayers, matches, players } from "../schema";
+import { matchBans, matchPlayers, matches, players } from "../schema";
 
 export interface MatchParticipant {
   /** Null for a League participant not yet linked to one of our players. */
@@ -51,6 +51,8 @@ export interface MatchSummary {
   fromRiot: boolean;
   blue: MatchParticipant[];
   red: MatchParticipant[];
+  /** Champion ids each side banned, in the order they went in. */
+  bans: Record<Team, number[]>;
 }
 
 /**
@@ -113,6 +115,25 @@ export async function listMatches(limit = 50): Promise<MatchSummary[]> {
       ),
     );
 
+  const bans = await db
+    .select({
+      matchId: matchBans.matchId,
+      team: matchBans.team,
+      championId: matchBans.championId,
+    })
+    .from(matchBans)
+    .where(
+      and(
+        inArray(
+          matchBans.matchId,
+          rows.map((match) => match.id),
+        ),
+        // -1 is a turn where nobody banned, which is nothing to show.
+        gt(matchBans.championId, 0),
+      ),
+    )
+    .orderBy(asc(matchBans.pickTurn));
+
   const summaries = new Map<number, MatchSummary>(
     rows.map((match) => [
       match.id,
@@ -124,9 +145,14 @@ export async function listMatches(limit = 50): Promise<MatchSummary[]> {
         fromRiot: match.source === "riot",
         blue: [],
         red: [],
+        bans: { blue: [], red: [] },
       },
     ]),
   );
+
+  for (const ban of bans) {
+    summaries.get(ban.matchId)?.bans[ban.team].push(ban.championId);
+  }
 
   for (const row of participants) {
     summaries.get(row.matchId)?.[row.team].push({
