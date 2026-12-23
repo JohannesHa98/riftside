@@ -3,7 +3,9 @@ import type { ReactNode } from "react";
 
 import {
   funStats,
+  multikills,
   type ChampionTally,
+  type Multikills,
   type PlayerAverage,
   type SingleGameRecord,
 } from "@/db/queries";
@@ -13,7 +15,11 @@ import { SpotlightLink } from "./spotlight-link";
 
 /** The bits below the ladder: nothing load-bearing, all of it fun. */
 export async function OddsAndEnds() {
-  const [fun, champions] = await Promise.all([funStats(), championNames()]);
+  const [fun, champions, multi] = await Promise.all([
+    funStats(),
+    championNames(),
+    multikills(),
+  ]);
 
   const hasAnything =
     fun.mostBanned.length > 0 ||
@@ -70,6 +76,10 @@ export async function OddsAndEnds() {
 
         <Card title="Best farmer" note="CS per minute, support games aside">
           <Leaders players={fun.leaders.csPerMinute} unit="cs/min" />
+        </Card>
+
+        <Card title="Multikills">
+          <MultikillBoard multi={multi} />
         </Card>
 
         <Card title="Which side wins">
@@ -146,6 +156,66 @@ function Leaders({
         </li>
       ))}
     </ol>
+  );
+}
+
+/** How many players the multikill card names. */
+const MULTIKILL_BOARD_SIZE = 5;
+
+const MULTIKILL_COLUMNS = [
+  { key: "pentas", short: "P", long: "Penta kills" },
+  { key: "quadras", short: "Q", long: "Quadra kills" },
+  { key: "triples", short: "T", long: "Triple kills" },
+  { key: "doubles", short: "D", long: "Double kills" },
+] as const;
+
+function MultikillBoard({ multi }: { multi: Multikills }) {
+  if (multi.players.length === 0) return <Empty />;
+
+  return (
+    <>
+      <p className="mb-2 flex flex-wrap gap-x-3 text-xs text-ink-dim">
+        {MULTIKILL_COLUMNS.map(({ key, long }) => (
+          <span key={key}>
+            <span className="font-medium text-ink tabular-nums">{multi.total[key]}</span>{" "}
+            {long.split(" ")[0].toLocaleLowerCase()}
+            {multi.total[key] === 1 ? "" : "s"}
+          </span>
+        ))}
+      </p>
+
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="text-xs text-ink-dim">
+            <th scope="col" className="text-left font-normal">
+              <span className="sr-only">Player</span>
+            </th>
+            {MULTIKILL_COLUMNS.map(({ key, short, long }) => (
+              <th key={key} scope="col" title={long} className="w-8 text-right font-normal">
+                {short}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {multi.players.slice(0, MULTIKILL_BOARD_SIZE).map((player) => (
+            <tr key={player.name}>
+              <td className="max-w-0 truncate py-0.5">
+                <SpotlightLink name={player.name} />
+              </td>
+              {MULTIKILL_COLUMNS.map(({ key }) => (
+                <td
+                  key={key}
+                  className={`text-right tabular-nums ${player[key] === 0 ? "text-ink-dim" : "font-medium"}`}
+                >
+                  {player[key]}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
   );
 }
 

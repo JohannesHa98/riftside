@@ -179,6 +179,12 @@ back with three junglers and no top.
 `match_players.role` held the balancer's suggestion back when games could be
 saved by hand. Nothing writes it now.
 
+**Multikills have no columns.** `matches.raw_payload` keeps the client's whole
+response, and `db/queries/multikills.ts` reads double to penta kills out of
+it in SQL, joining stats to identities on `participantId` and identities to
+`match_players` on PUUID. A stat that was never pulled out at ingest can be
+read the same way rather than needing a migration and a backfill.
+
 ## Two systems that must stay separate
 
 This is the most important rule in the project. Do not let these leak into each

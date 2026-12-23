@@ -12,4 +12,5 @@ export * from "./queries/ladder";
 export * from "./queries/fun-stats";
 export * from "./queries/spotlight";
 export * from "./queries/head-to-head";
+export * from "./queries/multikills";
 export * from "./queries/login-attempts";
