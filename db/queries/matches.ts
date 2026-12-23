@@ -73,13 +73,18 @@ function orderLineup(side: MatchParticipant[]): MatchParticipant[] {
   );
 }
 
-/** Past games, newest first, each with both rosters. */
-export async function listMatches(limit = 50): Promise<MatchSummary[]> {
+/** Every past game, newest first, each with both rosters. */
+export async function listMatches(): Promise<MatchSummary[]> {
   const rows = await db
-    .select()
+    .select({
+      id: matches.id,
+      playedAt: matches.playedAt,
+      winner: matches.winner,
+      durationSeconds: matches.durationSeconds,
+      source: matches.source,
+    })
     .from(matches)
-    .orderBy(desc(matches.playedAt), desc(matches.id))
-    .limit(limit);
+    .orderBy(desc(matches.playedAt), desc(matches.id));
 
   if (rows.length === 0) return [];
 

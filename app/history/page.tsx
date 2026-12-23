@@ -13,6 +13,7 @@ import { championIconUrl, championLabel, championNames } from "@/lib/champions";
 import { ROLE_LABELS, type Team } from "@/lib/types";
 
 import { DeleteMatchButton } from "./delete-match-button";
+import { MatchSearch } from "./match-search";
 
 export default function HistoryPage() {
   return (
@@ -28,6 +29,9 @@ export default function HistoryPage() {
 
 async function Matches() {
   const [matches, canEdit, champions] = await Promise.all([
+    // Every game, not a recent page of them: the search runs over what is
+    // loaded, and one that missed older games would say "no game matches"
+    // about games that exist.
     listMatches(),
     isSignedIn(),
     championNames(),
@@ -42,16 +46,16 @@ async function Matches() {
   }
 
   return (
-    <div className="space-y-3">
-      {matches.map((match) => (
-        <MatchCard
-          key={match.id}
-          match={match}
-          canEdit={canEdit}
-          champions={champions}
-        />
-      ))}
-    </div>
+    <MatchSearch
+      entries={matches.map((match) => ({
+        id: match.id,
+        haystack: [...match.blue, ...match.red]
+          .flatMap((player) => [player.name, championLabel(champions, player.championId)])
+          .join(" ")
+          .toLocaleLowerCase(),
+        card: <MatchCard match={match} canEdit={canEdit} champions={champions} />,
+      }))}
+    />
   );
 }
 
