@@ -73,7 +73,15 @@ export function PlayerForm({
           <span className="mb-1 block text-xs font-medium text-ink-dim uppercase">
             Power
           </span>
+          {/*
+            Keyed on the saved power. React resets a form after its action,
+            back to each field's default, but a select only takes defaultValue
+            when it is created: after saving a new power it went back to the
+            old one while the badge showed the new. A new key makes a new
+            select that starts from the saved value.
+          */}
           <select
+            key={player?.power ?? "new"}
             name="power"
             defaultValue={player?.power ?? 5}
             className={`${inputStyles} sm:w-24`}
