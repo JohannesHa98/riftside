@@ -894,6 +894,11 @@ function awardWords(
     },
     wards: { title: "The Ward Bot", line: `${v.toFixed(1)} wards placed a game.` },
     tank: { title: "The Wall", line: `${Math.round(v / 1000)}k damage taken a game.` },
+    punchingBag: {
+      title: "The Punching Bag",
+      line: `${Math.round(v / 1000)}k damage taken a game, more than anyone.`,
+      aside: "Somebody had to stand in front.",
+    },
     healing: { title: "The Fountain", line: `${(v / 1000).toFixed(1)}k healing a game.` },
     crowdControl: {
       title: "The Jailer",

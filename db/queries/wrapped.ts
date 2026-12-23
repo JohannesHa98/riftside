@@ -118,7 +118,6 @@ export const AWARD_KEYS = [
   "winRate",
   "kda",
   "assists",
-  "damage",
   "farming",
   "vision",
   "survival",
@@ -133,6 +132,10 @@ export const AWARD_KEYS = [
   "streak",
   "championRecord",
   "roleRecord",
+  // Last: the same measure as the wall, for whoever takes the most once the
+  // wall is spoken for; and damage dealt, which nobody finds exciting.
+  "punchingBag",
+  "damage",
 ] as const;
 export type AwardKey = (typeof AWARD_KEYS)[number];
 
@@ -1121,6 +1124,7 @@ function regularAwards(
     // Per game, from the archived client response.
     wards: { value: (_, r) => (r === undefined ? null : r.wards / r.games), higher: true },
     tank: { value: (_, r) => (r === undefined ? null : r.taken / r.games), higher: true },
+    punchingBag: { value: (_, r) => (r === undefined ? null : r.taken / r.games), higher: true },
     healing: { value: (_, r) => (r === undefined ? null : r.heal / r.games), higher: true },
     crowdControl: { value: (_, r) => (r === undefined ? null : r.cc / r.games), higher: true },
     turrets: { value: (_, r) => (r === undefined ? null : r.turrets / r.games), higher: true },
