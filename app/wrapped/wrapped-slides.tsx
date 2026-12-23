@@ -810,6 +810,15 @@ function RegularSlide({
   );
 }
 
+/** What the year's best game on each role is called. */
+const ROLE_GAME_TITLES = {
+  bot: "The Highlight Reel",
+  mid: "The Main Character",
+  top: "The Island King",
+  jungle: "The Ambush",
+  support: "The Guardian Angel",
+} as const;
+
 /**
  * What an award is called and says, shared by the deck and the cards.
  * `aside` is set only where the award needs its own; otherwise the caller
@@ -829,9 +838,15 @@ function awardWords(
     role === null ? "" : role === "bot" ? "ADC" : ROLE_LABELS[role];
 
   const words: Record<RegularAward["award"], { title: string; line: string; aside?: string }> = {
+    // One great game, not a great year, so the name says highlight rather
+    // than "of the year". A name per role, as each role's best game can go
+    // to a different player and no two share a title.
     bestRoleGame: {
-      title: `${roleName(a.role)} of the Year`,
-      line: g === null ? "" : `${g.kills}/${g.deaths}/${g.assists} on ${champ(g.championId)}.`,
+      title: a.role === null ? "The Highlight Reel" : ROLE_GAME_TITLES[a.role],
+      line:
+        g === null
+          ? ""
+          : `the best ${roleName(a.role)} game of the year: ${g.kills}/${g.deaths}/${g.assists} on ${champ(g.championId)}.`,
       aside: `Nobody played ${roleName(a.role)} better in a single game, all year.`,
     },
     kills: { title: "The Killer", line: `${v.toFixed(1)} kills a game.` },
