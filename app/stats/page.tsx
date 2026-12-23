@@ -16,6 +16,7 @@ import {
 } from "@/db/queries";
 import { championIconUrl, championLabel, championNames } from "@/lib/champions";
 
+import { LadderTable } from "./ladder-table";
 import { OddsAndEnds } from "./odds-and-ends";
 import { PlayerSpotlight } from "./player-spotlight";
 import { SpotlightLink } from "./spotlight-link";
@@ -57,31 +58,25 @@ async function Table() {
 
   return (
     <>
-      <div className="scroll-x rounded-lg border border-line bg-panel">
-        <table className="w-full min-w-136 text-sm">
-          <thead>
-            <tr className="border-b border-line text-left text-xs text-ink-dim uppercase">
-              <th scope="col" className="w-10 px-2 py-2 text-center font-medium">#</th>
-              <th scope="col" className="px-2 py-2 font-medium">Player</th>
-              <th scope="col" className="px-2 py-2 text-center font-medium">Games</th>
-              <th scope="col" className="px-2 py-2 text-center font-medium">Win rate</th>
-              <th scope="col" className="px-2 py-2 text-center font-medium">KDA</th>
-              <th scope="col" className="px-4 py-2 text-center font-medium">Most played</th>
-            </tr>
-          </thead>
+      <LadderTable
+        entries={withRanks(stats).map(({ player, rank }) => {
+          const rate = winRate(player);
 
-          <tbody className="divide-y divide-line">
-            {withRanks(stats).map(({ player, rank }) => (
-              <Row
-                key={player.playerId}
-                player={player}
-                rank={rank}
-                champions={champions}
-              />
-            ))}
-          </tbody>
-        </table>
-      </div>
+          return {
+            id: player.playerId,
+            values: {
+              name: player.name,
+              power: player.power,
+              games: player.decided,
+              // Sorted as printed, to the whole percent, for the same reason
+              // the ladder is: a decimal nobody can see should not reorder it.
+              winRate: rate === null ? null : Math.round(rate * 100),
+              kda: kdaRatio(player),
+            },
+            row: <Row player={player} rank={rank} champions={champions} />,
+          };
+        })}
+      />
 
       {unrecorded > 0 ? (
         <p className="mt-3 text-sm text-ink-dim">
@@ -163,15 +158,16 @@ function Row({
 
       <td className="px-2 py-2">
         <SpotlightLink name={player.name} className="font-medium" />
-        <span
-          title="Power level, used by the balancer"
-          className="ml-1.5 text-xs text-gold tabular-nums"
-        >
-          {player.power}
-        </span>
         {player.archived ? (
           <span className="ml-1 text-xs text-ink-dim">retired</span>
         ) : null}
+      </td>
+
+      <td
+        title="Power level, used by the balancer"
+        className="px-2 py-2 text-center text-gold tabular-nums"
+      >
+        {player.power}
       </td>
 
       <td
