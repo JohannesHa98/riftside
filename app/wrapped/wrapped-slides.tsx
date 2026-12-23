@@ -707,10 +707,12 @@ function RegularSlide({
       title: "The bruiser",
       line: `${(v / 1000).toFixed(1)}k physical damage to champions a game.`,
     },
+    // Physical damage only: a mixed-damage game can do more in total, so this
+    // says what it is rather than calling itself the biggest game.
     bigPhysical: {
-      title: "One huge game",
+      title: "Pure physical",
       line: `${Math.round(v / 1000)}k physical damage to champions in a single game, on ${champ(a.on)}.`,
-      aside: "The biggest of anyone this year.",
+      aside: "The most physical damage anyone did in one game this year.",
     },
     bigObjective: {
       title: "The siege",
@@ -764,14 +766,14 @@ function RegularSlide({
   const aside =
     own ??
     (a.award === "underdog"
-      ? "The lowest of the regulars, and still turning up every week. Respect."
+      ? "The lowest of anyone, and still turning up every week. Respect."
       : a.award === "respawner"
-        ? "The most of the regulars. The grey screen knows them well."
+        ? "The most of anyone. The grey screen knows them well."
         : a.personal
           ? "Their best game of the year."
           : a.rank === 1
-            ? `Best of all ${a.of} regulars.`
-            : `${ordinal(a.rank)} of all ${a.of} regulars.`);
+            ? "The best of anyone this year."
+            : `The ${ordinal(a.rank)} best of anyone this year.`);
 
   // These already name their champion, or are about one game on it.
   const namesItsChampion =
