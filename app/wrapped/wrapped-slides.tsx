@@ -812,7 +812,7 @@ function RegularSlide({
 
 /** What the year's best game on each role is called. */
 const ROLE_GAME_TITLES = {
-  bot: "The Highlight Reel",
+  bot: "The One Hit Wonder",
   mid: "The Main Character",
   top: "The Island King",
   jungle: "The Ambush",
@@ -842,7 +842,7 @@ function awardWords(
     // than "of the year". A name per role, as each role's best game can go
     // to a different player and no two share a title.
     bestRoleGame: {
-      title: a.role === null ? "The Highlight Reel" : ROLE_GAME_TITLES[a.role],
+      title: a.role === null ? "The One Hit Wonder" : ROLE_GAME_TITLES[a.role],
       line:
         g === null
           ? ""
