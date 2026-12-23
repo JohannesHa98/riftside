@@ -30,7 +30,12 @@ export interface Wrapped {
   totalSeconds: number;
   longestSeconds: number | null;
   /** The evening with the most games, already worded for display. */
-  bigNight: { label: string; games: number } | null;
+  /**
+   * The evening with the most games, already worded for display, and how
+   * many different champions it got through — the number that means
+   * something in fearless draft, where nobody repeats a pick.
+   */
+  bigNight: { label: string; games: number; champions: number } | null;
   /** Who turned up most, and who came closest. */
   everPresent: Array<{ name: string; games: number }>;
   championOfYear: WrappedChampion | null;
@@ -80,6 +85,8 @@ export interface WrappedArt {
   who: string | null;
   /** How many games, where a count is the point. */
   count: number | null;
+  /** The line they put up, where it was one game. */
+  kda: { kills: number; deaths: number; assists: number } | null;
 }
 
 function yearIn(date: Date): number {
@@ -319,7 +326,7 @@ export async function wrapped(): Promise<Wrapped | null> {
     intro:
       bestChampion === null
         ? null
-        : { championId: bestChampion.championId, who: null, count: bestChampion.decided },
+        : { championId: bestChampion.championId, who: null, count: bestChampion.decided, kda: null },
     time:
       longest === undefined
         ? null
@@ -327,7 +334,9 @@ export async function wrapped(): Promise<Wrapped | null> {
     night:
       busiest === undefined
         ? null
-        : fresh(picksByCount(rows.filter((row) => nightKey(row.playedAt) === busiest.key))),
+        : // Fearless draft means a champion is picked once a series, so how
+          // often one was picked says nothing. The night's best game does.
+          fresh(standouts(rows.filter((row) => nightKey(row.playedAt) === busiest.key))),
     present:
       everPresent[0] === undefined
         ? null
@@ -364,6 +373,12 @@ export async function wrapped(): Promise<Wrapped | null> {
               month: "long",
             }).format(busiest.at),
             games: busiest.games,
+            champions: new Set(
+              rows
+                .filter((row) => nightKey(row.playedAt) === busiest.key)
+                .map((row) => row.championId)
+                .filter((id) => id !== null && id > 0),
+            ).size,
           },
     everPresent,
     championOfYear,
@@ -401,7 +416,7 @@ function picksByCount(rows: Array<{ championId: number | null }>): WrappedArt[] 
   );
   return [...counts]
     .sort((a, b) => b[1] - a[1] || a[0] - b[0])
-    .map(([championId, games]) => ({ championId, who: null, count: games }));
+    .map(([championId, games]) => ({ championId, who: null, count: games, kda: null }));
 }
 
 /** Champions in some games, the best-played game's first, with who played it. */
@@ -417,7 +432,12 @@ function standouts(
   return rows
     .filter((row) => row.kills !== null && row.championId !== null && row.championId > 0)
     .sort((a, b) => score(b) - score(a))
-    .map((row) => ({ championId: row.championId!, who: row.name, count: null }));
+    .map((row) => ({
+      championId: row.championId!,
+      who: row.name,
+      count: null,
+      kda: { kills: row.kills ?? 0, deaths: row.deaths ?? 0, assists: row.assists ?? 0 },
+    }));
 }
 
 function count<T>(items: T[]): Map<T, number> {
@@ -516,10 +536,10 @@ async function yearMultikills(
     quadras += row.quadras;
     if (row.name !== null && row.pentas > 0) pentaNames.push(row.name);
     if (penta === null && row.penta_champion !== null) {
-      penta = { championId: row.penta_champion, who: row.name, count: null };
+      penta = { championId: row.penta_champion, who: row.name, count: null, kda: null };
     }
     if (quadra === null && row.quadra_champion !== null) {
-      quadra = { championId: row.quadra_champion, who: row.name, count: null };
+      quadra = { championId: row.quadra_champion, who: row.name, count: null, kda: null };
     }
   }
 

@@ -273,7 +273,7 @@ function list(names: string[]): string {
  * champion id; anything not here gets the generic line.
  */
 const BAN_REASONS: Record<number, string> = {
-  145: "All thanks to Splurrp. Nobody wants to face that Kai'Sa again.",
+  145: "Banned out of the deepest respect for Splurrp's Kai'Sa: the one strong pick in an otherwise ceremonial champion pool.",
 };
 
 /** The small line naming the champion behind a slide, and why it is there. */
@@ -359,10 +359,14 @@ function buildSlides(data: Wrapped, champions: Record<number, string>): Slide[] 
             <CountUp value={data.bigNight.games} /> games
           </Big>
           <Line>on {data.bigNight.label}.</Line>
-          <Aside>Nobody went to bed early.</Aside>
-          {art.night !== null ? (
+          <Aside>
+            {data.bigNight.champions} different champions in one night. Fearless did not
+            run out of ideas; you nearly did.
+          </Aside>
+          {art.night !== null && art.night.kda !== null ? (
             <ArtNote champion={champ(art.night.championId)}>
-              picked {plural(art.night.count ?? 0, "time")} that night
+              {art.night.who} went {art.night.kda.kills}/{art.night.kda.deaths}/
+              {art.night.kda.assists}, the game of the night
             </ArtNote>
           ) : null}
         </>
@@ -448,7 +452,7 @@ function buildSlides(data: Wrapped, champions: Record<number, string>): Slide[] 
           <Line>kills between you.</Line>
           {b !== null ? (
             <ArtNote champion={champ(b.championId)}>
-              {b.name} went {b.kills}/{b.deaths}/{b.assists}, the biggest game of the year
+              {b.name} went {b.kills}/{b.deaths}/{b.assists}, the most kills in one game this year
             </ArtNote>
           ) : null}
         </>
