@@ -12,6 +12,7 @@ const LINKS = [
   { href: "/players", label: "Players" },
   { href: "/history", label: "History" },
   { href: "/stats", label: "Stats" },
+  { href: "/wrapped", label: "Wrapped" },
 ] as const;
 
 /**

@@ -55,6 +55,7 @@ compared, leaving a five-sided chart.
 | **Players** | The roster: a power level and a comfort level per role |
 | **History** | Past games, line-ups in role order, full scorelines |
 | **Stats** | The ladder, a per-player radar spotlight, head to heads, and assorted records |
+| **Wrapped** | The year on the Rift as a deck of slides, Spotify Wrapped style |
 
 Reading is public. Every write is behind a login.
 

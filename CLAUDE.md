@@ -269,6 +269,12 @@ site gets opened for.
      over the games the view counts (`qualified`). Both, or the shape reaches
      the outer ring while the figure under it says second, because a 100% win
      rate from two games outplaced an 81% from ten.
+5. **Wrapped** — the year of the latest game as a deck of slides: hours
+   played, the biggest night, champion of the year, pentas, the best duo and
+   so on (`db/queries/wrapped.ts`). Years and nights are taken in Stockholm
+   time, and a night runs until 06:00 so a game after midnight belongs to the
+   evening it was part of. The champion slides put splash art behind white
+   text on a shade, the one place that does not follow the theme tokens.
 
 ## Planned later (do not build yet, but do not design it out)
 
@@ -283,6 +289,7 @@ app/
   players/     list, add, edit, delete  (actions.ts, player-form.tsx)
   history/     past games, set winner   (actions.ts, winner-buttons.tsx)
   stats/       per-player totals
+  wrapped/     the year as slides
   login/       the one account
   api/ingest/  receives games from the companion app
 components/    shared UI (nav, cards, badges, primitives)
