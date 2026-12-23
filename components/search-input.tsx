@@ -17,11 +17,14 @@ export function SearchInput({
   onChange,
   label,
   placeholder,
+  onEnter,
 }: {
   value: string;
   onChange: (value: string) => void;
   label: string;
   placeholder: string;
+  /** Enter in the box, for picking the one result a search narrowed to. */
+  onEnter?: () => void;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -36,6 +39,10 @@ export function SearchInput({
           if (event.key === "Escape" && value.length > 0) {
             event.preventDefault();
             onChange("");
+          }
+          if (event.key === "Enter" && onEnter !== undefined) {
+            event.preventDefault();
+            onEnter();
           }
         }}
         placeholder={placeholder}

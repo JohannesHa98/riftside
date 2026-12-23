@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { ComfortBadge } from "@/components/comfort-badge";
+import { SearchInput } from "@/components/search-input";
 import { glideTo } from "@/lib/glide";
 import { TeamCard } from "@/components/team-card";
 import {
@@ -21,6 +22,7 @@ export function TeamPicker({ roster }: { roster: BalancePlayer[] }) {
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [page, setPage] = useState(0);
   const [chosen, setChosen] = useState<number | null>(null);
+  const [query, setQuery] = useState("");
   const teamsRef = useRef<HTMLDivElement>(null);
   const suggestionsRef = useRef<HTMLElement>(null);
   const router = useRouter();
@@ -91,6 +93,28 @@ export function TeamPicker({ roster }: { roster: BalancePlayer[] }) {
     setPage(0);
   }
 
+  const needle = query.trim().toLocaleLowerCase();
+  const visible = useMemo(
+    () =>
+      needle.length === 0
+        ? roster
+        : roster.filter((player) => player.name.toLocaleLowerCase().includes(needle)),
+    [roster, needle],
+  );
+
+  // Typing a few letters and pressing Enter is quicker than hunting the
+  // list for ten names. Only when the search has narrowed to one player, so
+  // Enter never picks someone the user could not see was the match.
+  function pickOnlyMatch() {
+    if (visible.length !== 1) return;
+
+    const [only] = visible;
+    if (!selectedIds.includes(only.id) && selected.length >= PLAYERS_PER_GAME) return;
+
+    toggle(only.id);
+    setQuery("");
+  }
+
   function reset() {
     setSelectedIds([]);
     setChosen(null);
@@ -120,8 +144,24 @@ export function TeamPicker({ roster }: { roster: BalancePlayer[] }) {
           flow top-to-bottom, so the left column runs straight down the
           ranking and the right column carries on from the bottom of it.
         */}
+        <div className="mb-3">
+          <SearchInput
+            value={query}
+            onChange={setQuery}
+            onEnter={pickOnlyMatch}
+            label="Find a player"
+            placeholder="Find a player — Enter picks them when only one matches"
+          />
+        </div>
+
+        {visible.length === 0 ? (
+          <p className="rounded-lg border border-dashed border-line px-4 py-6 text-center text-sm text-ink-dim">
+            Nobody matches “{query.trim()}”.
+          </p>
+        ) : null}
+
         <div className="columns-1 gap-2 sm:columns-2">
-          {roster.map((player) => {
+          {visible.map((player) => {
             const isSelected = selectedIds.includes(player.id);
             const full = !isSelected && selected.length >= PLAYERS_PER_GAME;
 
