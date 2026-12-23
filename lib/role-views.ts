@@ -12,7 +12,8 @@
 
 import { ROLES, ROLE_LABELS, type Role } from "./types";
 
-export const ROLE_VIEWS = ["laning", "support", "top", "jungle", "mid", "bot", "all"] as const;
+/** In the order the spotlight shows them. */
+export const ROLE_VIEWS = ["laning", "support", "bot", "mid", "jungle", "top", "all"] as const;
 export type RoleView = (typeof ROLE_VIEWS)[number];
 
 export const ROLE_VIEW_LABELS: Record<RoleView, string> = {

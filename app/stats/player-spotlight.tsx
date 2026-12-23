@@ -455,7 +455,7 @@ function ViewPicker({
               active
                 ? "border-gold/60 bg-gold/10 text-gold"
                 : "border-line text-ink-dim hover:border-ink-dim/50 hover:text-ink"
-            } w-8 ${view === "all" ? "ml-2" : ""}`}
+            } w-8`}
           >
             <RoleViewIcon view={view} />
           </button>
