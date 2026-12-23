@@ -5,7 +5,10 @@ import { desc, eq, sql } from "drizzle-orm";
 import { db } from "../index";
 import { matchBans, matchPlayers, matches, players } from "../schema";
 
+import { type Role } from "@/lib/types";
+
 import { MIN_RANKED_GAMES } from "./ladder";
+import { rolesByParticipant } from "./shared";
 
 /**
  * The group plays in the evening in Sweden, so a year and a night are both
@@ -60,6 +63,11 @@ export interface Wrapped {
   firstBlood: { name: string; count: number; of: number; championId: number | null } | null;
   /** The single biggest critical strike of the year. */
   biggestCrit: { name: string; damage: number; championId: number } | null;
+  /**
+   * One award each for the regulars nobody else on the deck names, for
+   * whatever they topped among everyone with as many games.
+   */
+  regulars: RegularAward[];
   /** The best win rate on a champion, over the ladder's minimum of games. */
   bestChampion: WrappedChampion | null;
   /**
@@ -78,6 +86,58 @@ export interface Wrapped {
     outro: WrappedArt | null;
   };
 }
+
+export const AWARD_KEYS = [
+  "winRate",
+  "kda",
+  "assists",
+  "damage",
+  "farming",
+  "vision",
+  "survival",
+  "participation",
+  "pool",
+  "bestGame",
+  "wards",
+  "tank",
+  "healing",
+  "crowdControl",
+  "turrets",
+  "streak",
+  "championRecord",
+  "roleRecord",
+] as const;
+export type AwardKey = (typeof AWARD_KEYS)[number];
+
+/**
+ * Awards for coming last, given only to someone near the top of nothing:
+ * the lowest win rate, or the most deaths a game. A Wrapped can roast.
+ */
+export type RoastKey = "underdog" | "respawner";
+
+export interface RegularAward {
+  name: string;
+  award: AwardKey | RoastKey;
+  /** The figure the award is for, unformatted. */
+  value: number;
+  /** Their place among the regulars on it, 1 being the best. */
+  rank: number;
+  of: number;
+  games: number;
+  /**
+   * True when nothing put them near the top, so the slide is their own best
+   * game shown as a personal record, with no place attached.
+   */
+  personal: boolean;
+  /** For the best-game award: the game itself. */
+  game: { kills: number; deaths: number; assists: number; championId: number | null } | null;
+  /** For the champion and role records: which, and the record on it. */
+  record: { championId: number | null; role: Role | null; wins: number; decided: number } | null;
+  art: WrappedArt | null;
+}
+
+/** Games in the year that make someone a regular, worth a slide of their own. */
+export const REGULAR_GAMES = 10;
 
 export interface WrappedArt {
   championId: number;
@@ -111,7 +171,7 @@ export async function wrapped(): Promise<Wrapped | null> {
 
   const inYear = sql`extract(year from ${matches.playedAt} at time zone ${TIME_ZONE}) = ${year}`;
 
-  const [games, rows, bans, multi, extras] = await Promise.all([
+  const [games, rows, bans, multi, extras, everyone] = await Promise.all([
     db
       .select({
         id: matches.id,
@@ -123,6 +183,7 @@ export async function wrapped(): Promise<Wrapped | null> {
       .where(inYear),
     db
       .select({
+        id: matchPlayers.id,
         matchId: matchPlayers.matchId,
         name: players.name,
         team: matchPlayers.team,
@@ -133,6 +194,9 @@ export async function wrapped(): Promise<Wrapped | null> {
         kills: matchPlayers.kills,
         deaths: matchPlayers.deaths,
         assists: matchPlayers.assists,
+        cs: matchPlayers.cs,
+        damage: matchPlayers.damage,
+        visionScore: matchPlayers.visionScore,
       })
       .from(matchPlayers)
       .innerJoin(players, eq(players.id, matchPlayers.playerId))
@@ -145,6 +209,20 @@ export async function wrapped(): Promise<Wrapped | null> {
       .where(inYear),
     yearMultikills(year),
     yearExtras(year),
+    // Every participant, linked or not: a role takes a whole side to work
+    // out, and a team's kills include whoever is not on the roster.
+    db
+      .select({
+        id: matchPlayers.id,
+        matchId: matchPlayers.matchId,
+        team: matchPlayers.team,
+        kills: matchPlayers.kills,
+        roleQuestItem: matchPlayers.roleQuestItem,
+        cs: matchPlayers.cs,
+      })
+      .from(matchPlayers)
+      .innerJoin(matches, eq(matches.id, matchPlayers.matchId))
+      .where(inYear),
   ]);
 
   if (games.length === 0) return null;
@@ -322,6 +400,28 @@ export async function wrapped(): Promise<Wrapped | null> {
     return pick;
   };
 
+  // --- Regulars ------------------------------------------------------------
+
+  const roles = rolesByParticipant(everyone);
+  const teamKills = new Map<string, number>();
+  for (const row of everyone) {
+    const key = `${row.matchId}:${row.team}`;
+    teamKills.set(key, (teamKills.get(key) ?? 0) + (row.kills ?? 0));
+  }
+
+  const mentioned = new Set<string>(
+    [
+      ...everPresent.map((entry) => entry.name),
+      biggestGame?.name,
+      ...multi.pentaNames,
+      extras.firstBlood?.name,
+      extras.biggestCrit?.name,
+      ...(duo?.names ?? []),
+      oneTrick?.name,
+      feeder?.name,
+    ].filter((name): name is string => typeof name === "string"),
+  );
+
   const art: Wrapped["art"] = {
     intro:
       bestChampion === null
@@ -355,6 +455,27 @@ export async function wrapped(): Promise<Wrapped | null> {
         ? null
         : fresh(standouts(rows.filter((row) => row.matchId === lastGame.id))),
   };
+
+  for (const entry of Object.values(art)) {
+    if (entry?.who) mentioned.add(entry.who);
+  }
+
+  const regulars = regularAwards(rows, roles, teamKills, extras.raw, mentioned).map((award) => ({
+    ...award,
+    // The champion the award is about, where it is about one; otherwise
+    // their own most-played.
+    art:
+      award.award === "bestGame" && award.game?.championId
+        ? fresh([{ championId: award.game.championId, who: award.name, count: null, kda: null }])
+        : award.award === "championRecord" && award.record?.championId
+          ? fresh([{ championId: award.record.championId, who: award.name, count: null, kda: null }])
+          : fresh(
+            picksByCount(rows.filter((row) => row.name === award.name)).map((choice) => ({
+              ...choice,
+              who: award.name,
+            })),
+          ),
+  }));
 
   return {
     year,
@@ -395,6 +516,7 @@ export async function wrapped(): Promise<Wrapped | null> {
       blue: games.filter((game) => game.winner === "blue").length,
       red: games.filter((game) => game.winner === "red").length,
     },
+    regulars,
     firstBlood: extras.firstBlood,
     biggestCrit: extras.biggestCrit,
     bestChampion,
@@ -558,18 +680,28 @@ async function yearMultikills(
  */
 async function yearExtras(
   year: number,
-): Promise<Pick<Wrapped, "firstBlood" | "biggestCrit">> {
+): Promise<Pick<Wrapped, "firstBlood" | "biggestCrit"> & { raw: Map<string, RawTotals> }> {
   const result = await db.execute<{
     name: string | null;
     champion_id: number | null;
     first_blood: boolean | null;
     crit: number | null;
+    wards: number | null;
+    taken: number | null;
+    heal: number | null;
+    cc: number | null;
+    turrets: number | null;
   }>(sql`
     select
       p.name,
       (part->>'championId')::int as champion_id,
       (part->'stats'->>'firstBloodKill')::boolean as first_blood,
-      (part->'stats'->>'largestCriticalStrike')::int as crit
+      (part->'stats'->>'largestCriticalStrike')::int as crit,
+      (part->'stats'->>'wardsPlaced')::int as wards,
+      (part->'stats'->>'totalDamageTaken')::int as taken,
+      (part->'stats'->>'totalHeal')::int as heal,
+      (part->'stats'->>'timeCCingOthers')::int as cc,
+      (part->'stats'->>'turretKills')::int as turrets
     from matches m
     cross join lateral jsonb_array_elements(m.raw_payload->'participants') as part
     cross join lateral (
@@ -586,12 +718,22 @@ async function yearExtras(
 
   const bloods = new Map<string, { count: number; champions: Map<number, number> }>();
   const gamesBy = new Map<string, number>();
+  const raw = new Map<string, RawTotals>();
   let biggestCrit: Wrapped["biggestCrit"] = null;
 
   for (const row of result.rows) {
     // Someone not on the roster has no name to put on a slide.
     if (row.name === null) continue;
     gamesBy.set(row.name, (gamesBy.get(row.name) ?? 0) + 1);
+
+    const totals = raw.get(row.name) ?? { games: 0, wards: 0, taken: 0, heal: 0, cc: 0, turrets: 0 };
+    totals.games += 1;
+    totals.wards += row.wards ?? 0;
+    totals.taken += row.taken ?? 0;
+    totals.heal += row.heal ?? 0;
+    totals.cc += row.cc ?? 0;
+    totals.turrets += row.turrets ?? 0;
+    raw.set(row.name, totals);
 
     if (row.first_blood === true) {
       const entry = bloods.get(row.name) ?? { count: 0, champions: new Map() };
@@ -628,5 +770,289 @@ async function yearExtras(
     // A crit of a few hundred is just an auto attack; it only earns a slide
     // when someone actually built for it.
     biggestCrit: biggestCrit !== null && biggestCrit.damage >= 500 ? biggestCrit : null,
+    raw,
   };
+}
+
+/** Per-player sums of the stats only the archived client response has. */
+interface RawTotals {
+  games: number;
+  wards: number;
+  taken: number;
+  heal: number;
+  cc: number;
+  turrets: number;
+}
+
+type AwardRow = {
+  id: number;
+  matchId: number;
+  playedAt: Date;
+  name: string;
+  team: string;
+  winner: string | null;
+  durationSeconds: number | null;
+  championId: number | null;
+  kills: number | null;
+  deaths: number | null;
+  assists: number | null;
+  cs: number | null;
+  damage: number | null;
+  visionScore: number | null;
+};
+
+/**
+ * An award each for the regulars the rest of the deck does not name.
+ *
+ * Everyone with `REGULAR_GAMES` is ranked on every award, so a place means
+ * something against the whole group, not just the unnamed. Awards then go
+ * out best place first: whoever is closest to the top of anything gets that,
+ * and no award is given twice while any are left. CS counts only games off
+ * support, as everywhere else on the site.
+ */
+function regularAwards(
+  rows: AwardRow[],
+  roles: Map<number, Role | null>,
+  teamKills: Map<string, number>,
+  raw: Map<string, RawTotals>,
+  mentioned: Set<string>,
+): Omit<RegularAward, "art">[] {
+  interface Totals {
+    games: number;
+    decided: number;
+    wins: number;
+    tracked: number;
+    kills: number;
+    deaths: number;
+    assists: number;
+    damage: number;
+    minutes: number;
+    cs: number;
+    farmMinutes: number;
+    vision: number;
+    visionMinutes: number;
+    share: number;
+    shareGames: number;
+    champions: Set<number>;
+    best: { kills: number; deaths: number; assists: number; championId: number | null } | null;
+    /** Wins and decided games per champion, and per role. */
+    byChampion: Map<number, { wins: number; decided: number }>;
+    byRole: Map<Role, { wins: number; decided: number }>;
+    streak: number;
+    run: number;
+  }
+
+  const byName = new Map<string, Totals>();
+
+  // In the order played, so a win streak is a real run of games.
+  const ordered = [...rows].sort((a, b) => a.playedAt.getTime() - b.playedAt.getTime());
+
+  for (const row of ordered) {
+    const t = byName.get(row.name) ?? {
+      games: 0, decided: 0, wins: 0, tracked: 0, kills: 0, deaths: 0, assists: 0,
+      damage: 0, minutes: 0, cs: 0, farmMinutes: 0, vision: 0, visionMinutes: 0,
+      share: 0, shareGames: 0, champions: new Set<number>(), best: null,
+      byChampion: new Map(), byRole: new Map(), streak: 0, run: 0,
+    };
+    byName.set(row.name, t);
+
+    t.games += 1;
+    if (row.winner !== null) {
+      const won = row.winner === row.team;
+      t.decided += 1;
+      if (won) t.wins += 1;
+
+      t.run = won ? t.run + 1 : 0;
+      t.streak = Math.max(t.streak, t.run);
+
+      if (row.championId !== null && row.championId > 0) {
+        const c = t.byChampion.get(row.championId) ?? { wins: 0, decided: 0 };
+        c.decided += 1;
+        if (won) c.wins += 1;
+        t.byChampion.set(row.championId, c);
+      }
+      const role = roles.get(row.id) ?? null;
+      if (role !== null) {
+        const r = t.byRole.get(role) ?? { wins: 0, decided: 0 };
+        r.decided += 1;
+        if (won) r.wins += 1;
+        t.byRole.set(role, r);
+      }
+    }
+    if (row.championId !== null && row.championId > 0) t.champions.add(row.championId);
+    if (row.kills === null) continue;
+
+    const deaths = row.deaths ?? 0;
+    const assists = row.assists ?? 0;
+    const minutes = (row.durationSeconds ?? 0) / 60;
+
+    t.tracked += 1;
+    t.kills += row.kills;
+    t.deaths += deaths;
+    t.assists += assists;
+    t.damage += row.damage ?? 0;
+    t.minutes += minutes;
+    if (roles.get(row.id) !== "support") {
+      t.cs += row.cs ?? 0;
+      t.farmMinutes += minutes;
+    }
+    if (row.visionScore !== null) {
+      t.vision += row.visionScore;
+      t.visionMinutes += minutes;
+    }
+
+    const side = teamKills.get(`${row.matchId}:${row.team}`) ?? 0;
+    if (side > 0) {
+      t.share += (row.kills + assists) / side;
+      t.shareGames += 1;
+    }
+
+    const game = { kills: row.kills, deaths, assists, championId: row.championId };
+    if (t.best === null || score(game) > score(t.best)) t.best = game;
+  }
+
+  const regulars = [...byName].filter(([, t]) => t.games >= REGULAR_GAMES);
+
+  const rate = (a: number, b: number) => (b === 0 ? null : a / b);
+  const measures: Record<
+    AwardKey,
+    { value: (t: Totals, r: RawTotals | undefined) => number | null; higher: boolean }
+  > = {
+    winRate: { value: (t) => rate(t.wins, t.decided), higher: true },
+    kda: { value: (t) => (t.tracked === 0 ? null : (t.kills + t.assists) / Math.max(t.deaths, 1)), higher: true },
+    assists: { value: (t) => rate(t.assists, t.tracked), higher: true },
+    damage: { value: (t) => rate(t.damage, t.minutes), higher: true },
+    farming: { value: (t) => (t.farmMinutes < 60 ? null : t.cs / t.farmMinutes), higher: true },
+    vision: { value: (t) => rate(t.vision, t.visionMinutes), higher: true },
+    survival: { value: (t) => rate(t.deaths, t.tracked), higher: false },
+    participation: { value: (t) => rate(t.share, t.shareGames), higher: true },
+    pool: { value: (t) => t.champions.size, higher: true },
+    bestGame: { value: (t) => (t.best === null ? null : score(t.best)), higher: true },
+    // Per game, from the archived client response.
+    wards: { value: (_, r) => (r === undefined ? null : r.wards / r.games), higher: true },
+    tank: { value: (_, r) => (r === undefined ? null : r.taken / r.games), higher: true },
+    healing: { value: (_, r) => (r === undefined ? null : r.heal / r.games), higher: true },
+    crowdControl: { value: (_, r) => (r === undefined ? null : r.cc / r.games), higher: true },
+    turrets: { value: (_, r) => (r === undefined ? null : r.turrets / r.games), higher: true },
+    streak: { value: (t) => (t.streak < 3 ? null : t.streak), higher: true },
+    championRecord: { value: (t) => bestRecord(t.byChampion, 4)?.rate ?? null, higher: true },
+    roleRecord: { value: (t) => bestRecord(t.byRole, 5)?.rate ?? null, higher: true },
+  };
+
+  // Every regular's place on every award.
+  const places = new Map<string, Map<AwardKey, { value: number; rank: number; of: number }>>();
+  for (const key of AWARD_KEYS) {
+    const { value, higher } = measures[key];
+    const field = regulars
+      .map(([name, t]) => ({ name, value: value(t, raw.get(name)) }))
+      .filter((entry): entry is { name: string; value: number } => entry.value !== null);
+
+    for (const entry of field) {
+      const ahead = field.filter((other) =>
+        higher ? other.value > entry.value : other.value < entry.value,
+      ).length;
+      const mine = places.get(entry.name) ?? new Map();
+      mine.set(key, { value: entry.value, rank: ahead + 1, of: field.length });
+      places.set(entry.name, mine);
+    }
+  }
+
+  const unnamed = regulars.map(([name]) => name).filter((name) => !mentioned.has(name));
+  const given = new Set<AwardKey>();
+  const awards: Omit<RegularAward, "art">[] = [];
+  const waiting = new Set(unnamed);
+
+  while (waiting.size > 0) {
+    // Once every award is taken, they may be given again.
+    if (given.size === AWARD_KEYS.length) given.clear();
+
+    let pick: { name: string; key: AwardKey; rank: number; of: number; value: number } | null = null;
+    for (const name of waiting) {
+      for (const [key, place] of places.get(name) ?? []) {
+        if (given.has(key)) continue;
+        if (pick === null || place.rank < pick.rank || (place.rank === pick.rank && name < pick.name)) {
+          pick = { name, key, ...place };
+        }
+      }
+    }
+    if (pick === null) break;
+
+    waiting.delete(pick.name);
+    const t = byName.get(pick.name)!;
+
+    // Not near the top of anything that is left: no slide should say
+    // someone was ninth. Coming dead last is a standout of its own, and gets
+    // a roast; failing that, their own best game stands in as a personal
+    // record.
+    const fallback = pick.rank > STANDOUT_PLACE;
+    const mine = places.get(pick.name);
+    const last = (key: AwardKey) => {
+      const place = mine?.get(key);
+      return place !== undefined && place.of > 1 && place.rank === place.of ? place : null;
+    };
+    const roast: { key: RoastKey; value: number; of: number } | null = !fallback
+      ? null
+      : last("winRate") !== null
+        ? { key: "underdog", value: last("winRate")!.value, of: last("winRate")!.of }
+        : last("survival") !== null
+          ? { key: "respawner", value: last("survival")!.value, of: last("survival")!.of }
+          : null;
+    const personal = fallback && roast === null;
+    const award: AwardKey | RoastKey = roast?.key ?? (personal ? "bestGame" : pick.key);
+    if (!fallback) given.add(pick.key);
+
+    const champion = award === "championRecord" ? bestRecord(t.byChampion, 4) : null;
+    const role = award === "roleRecord" ? bestRecord(t.byRole, 5) : null;
+
+    awards.push({
+      name: pick.name,
+      award,
+      value:
+        roast?.value ??
+        (personal ? score(t.best ?? { kills: 0, deaths: 0, assists: 0 }) : pick.value),
+      // A roast is last place, said as such; a personal record has none.
+      rank: roast !== null ? roast.of : personal ? 0 : pick.rank,
+      of: roast?.of ?? pick.of,
+      games: t.games,
+      personal,
+      game: award === "bestGame" ? t.best : null,
+      record:
+        champion !== null
+          ? { championId: champion.key, role: null, wins: champion.wins, decided: champion.decided }
+          : role !== null
+            ? { championId: null, role: role.key, wins: role.wins, decided: role.decided }
+            : null,
+    });
+  }
+
+  // Firsts first, then seconds and thirds, then personal records, then roasts.
+  const order = (award: Omit<RegularAward, "art">) =>
+    award.award === "underdog" || award.award === "respawner"
+      ? 200
+      : award.personal
+        ? 100
+        : award.rank;
+  return awards.sort((a, b) => order(a) - order(b) || a.name.localeCompare(b.name));
+}
+
+/** Below this place, an award is not a standout and is not given. */
+const STANDOUT_PLACE = 3;
+
+/**
+ * Someone's best win rate on any one champion or role, over at least
+ * `minimum` decided games on it; ties go to the bigger sample.
+ */
+function bestRecord<K>(
+  records: Map<K, { wins: number; decided: number }>,
+  minimum: number,
+): { key: K; wins: number; decided: number; rate: number } | null {
+  let best: { key: K; wins: number; decided: number; rate: number } | null = null;
+  for (const [key, record] of records) {
+    if (record.decided < minimum) continue;
+    const rate = record.wins / record.decided;
+    if (best === null || rate > best.rate || (rate === best.rate && record.decided > best.decided)) {
+      best = { key, ...record, rate };
+    }
+  }
+  return best;
 }

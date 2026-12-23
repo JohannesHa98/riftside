@@ -3,7 +3,8 @@
 import Image from "next/image";
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 
-import type { Wrapped } from "@/db/queries";
+import type { RegularAward, Wrapped } from "@/db/queries";
+import { ROLE_LABELS } from "@/lib/types";
 
 type Tone = "gold" | "blue" | "red";
 
@@ -602,6 +603,15 @@ function buildSlides(data: Wrapped, champions: Record<number, string>): Slide[] 
     });
   }
 
+  data.regulars.forEach((award, at) => {
+    slides.push({
+      key: `regular-${award.name}`,
+      tone: (["gold", "blue", "red"] as const)[at % 3],
+      splash: splash(award.art?.championId),
+      body: <RegularSlide award={award} champ={champ} />,
+    });
+  });
+
   if (data.sides.blue + data.sides.red > 0) {
     const { blue, red } = data.sides;
     const winner = blue >= red ? "blue" : "red";
@@ -652,4 +662,96 @@ function buildSlides(data: Wrapped, champions: Record<number, string>): Slide[] 
   });
 
   return slides;
+}
+
+function ordinal(place: number): string {
+  const tens = place % 100;
+  if (tens >= 11 && tens <= 13) return `${place}th`;
+  return `${place}${["th", "st", "nd", "rd"][place % 10] ?? "th"}`;
+}
+
+/**
+ * The award a regular earned, worded for the slide: a title, the figure,
+ * and where it placed among everyone with as many games. A personal record
+ * carries no place, and a roast says plainly that it is last.
+ */
+function RegularSlide({
+  award: a,
+  champ,
+}: {
+  award: RegularAward;
+  champ: (id: number | null) => string;
+}) {
+  const pct = (value: number) => `${Math.round(value * 100)}%`;
+  const v = a.value;
+  const g = a.game;
+  const r = a.record;
+
+  const words: Record<RegularAward["award"], { title: string; line: string }> = {
+    winRate: { title: "The winner", line: `won ${pct(v)} of their games.` },
+    kda: { title: "Untouchable", line: `a ${v.toFixed(1)} KDA across ${a.games} games.` },
+    assists: { title: "The playmaker", line: `${v.toFixed(1)} assists a game.` },
+    damage: { title: "The damage dealer", line: `${Math.round(v)} damage to champions a minute.` },
+    farming: { title: "The farmer", line: `${v.toFixed(1)} CS a minute, support games aside.` },
+    vision: { title: "The lighthouse", line: `${v.toFixed(2)} vision score a minute.` },
+    survival: { title: "Hard to kill", line: `only ${v.toFixed(1)} deaths a game.` },
+    participation: { title: "Always there", line: `in on ${pct(v)} of their team's kills.` },
+    pool: { title: "The flex pick", line: `${v} different champions this year.` },
+    bestGame: {
+      title: a.personal ? "Personal best" : "Game of the year",
+      line: g === null ? "" : `${g.kills}/${g.deaths}/${g.assists} on ${champ(g.championId)}.`,
+    },
+    wards: { title: "The ward bot", line: `${v.toFixed(1)} wards placed a game.` },
+    tank: { title: "The wall", line: `${Math.round(v / 1000)}k damage taken a game.` },
+    healing: { title: "The fountain", line: `${(v / 1000).toFixed(1)}k healing a game.` },
+    crowdControl: {
+      title: "The jailer",
+      line: `${Math.round(v)} seconds of crowd control on enemies a game.`,
+    },
+    turrets: { title: "The demolisher", line: `${v.toFixed(1)} turrets a game.` },
+    streak: { title: "On fire", line: `${v} wins in a row.` },
+    championRecord: {
+      title: "Comfort pick",
+      line: r === null ? "" : `${r.wins}–${r.decided - r.wins} on ${champ(r.championId)}.`,
+    },
+    roleRecord: {
+      title: "Role model",
+      line:
+        r === null || r.role === null
+          ? ""
+          : `${r.wins}–${r.decided - r.wins} on ${ROLE_LABELS[r.role].toLocaleLowerCase()}, ${pct(r.wins / r.decided)}.`,
+    },
+    underdog: { title: "The underdog", line: `a ${pct(v)} win rate.` },
+    respawner: { title: "Professional respawner", line: `${v.toFixed(1)} deaths a game.` },
+  };
+
+  const { title, line } = words[a.award];
+
+  const aside =
+    a.award === "underdog"
+      ? "The lowest of the regulars, and still turning up every week. Respect."
+      : a.award === "respawner"
+        ? "The most of the regulars. The grey screen knows them well."
+        : a.personal
+          ? "Their best game of the year."
+          : a.rank === 1
+            ? `Best of all ${a.of} regulars.`
+            : `${ordinal(a.rank)} of all ${a.of} regulars.`;
+
+  // A best game or a champion record already names its champion.
+  const namesItsChampion = a.award === "bestGame" || a.award === "championRecord";
+
+  return (
+    <>
+      <Kicker>{title}</Kicker>
+      <Big>{a.name}</Big>
+      <Line>{line}</Line>
+      <Aside>{aside}</Aside>
+      {a.art !== null && !namesItsChampion ? (
+        <ArtNote champion={champ(a.art.championId)}>
+          played {a.art.count === 1 ? "once" : `${a.art.count ?? 0} times`} by {a.name}
+        </ArtNote>
+      ) : null}
+    </>
+  );
 }

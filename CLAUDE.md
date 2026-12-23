@@ -273,7 +273,11 @@ site gets opened for.
    played, the biggest night, champion of the year, pentas, the best duo and
    so on (`db/queries/wrapped.ts`). First bloods and the biggest crit appear
    nowhere else on the site; like the multikills they are read out of
-   `raw_payload`. Years and nights are taken in Stockholm
+   `raw_payload`. Every regular (`REGULAR_GAMES`, 10 this year) nobody else on
+   the deck names gets a slide for whatever they stand out on, ranked against
+   all the regulars: top three only, no award given twice. Someone near the
+   top of nothing is roasted if they are dead last on win rate or deaths,
+   and otherwise gets their best game as a personal record. Years and nights are taken in Stockholm
    time, and a night runs until 06:00 so a game after midnight belongs to the
    evening it was part of. Every slide puts a champion behind it, picked from
    the games the slide is about and never the same art twice, named in a
