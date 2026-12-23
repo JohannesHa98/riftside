@@ -33,7 +33,7 @@ function WrappedSkeleton() {
   return (
     <div
       aria-hidden
-      className="mx-auto h-[min(42rem,calc(100svh-13rem))] min-h-[30rem] w-full max-w-md animate-pulse rounded-2xl border border-line bg-panel/60"
+      className="mx-auto aspect-[3/4] w-full max-w-md animate-pulse rounded-2xl border border-line bg-panel/60"
     />
   );
 }

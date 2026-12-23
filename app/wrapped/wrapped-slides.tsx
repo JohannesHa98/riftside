@@ -150,7 +150,7 @@ function Deck({
   return (
     <div>
       <div
-        className={`relative h-[min(42rem,calc(100svh-13rem))] min-h-[30rem] overflow-hidden rounded-2xl border border-line bg-panel ${
+        className={`relative aspect-[3/4] overflow-hidden rounded-2xl border border-line bg-panel ${
           onArt ? "text-white" : "text-ink"
         }`}
       >
@@ -1072,7 +1072,7 @@ function TitleCard({
 
   return (
     <div
-      className={`relative h-[min(42rem,calc(100svh-13rem))] min-h-[30rem] overflow-hidden rounded-2xl border border-line bg-panel ${
+      className={`relative aspect-[3/4] overflow-hidden rounded-2xl border border-line bg-panel ${
         splashId !== undefined ? "text-white" : "text-ink"
       }`}
     >
